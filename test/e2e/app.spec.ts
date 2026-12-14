@@ -49,7 +49,7 @@ test("smoke: boots isolated, new game, moves", async ({ page }) => {
   await open(page);
   await newGame(page);
   await page.getByRole("button", { name: "Generate moves" }).click();
-  await expect(page.getByText(/Leave/).first()).toBeVisible();
+  await expect(page.getByText(/Equity/).first()).toBeVisible();
   await expect(page.locator("table tbody tr").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
