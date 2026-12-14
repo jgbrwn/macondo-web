@@ -27,8 +27,18 @@ release.
   Woogles links shared to it, and works offline once you've used it.
 - Phones get the phone layout: the board across the screen, the panels in tabs under it.
 
-What the browser version leaves out, for now (all upstream's choices, see its `gui/web/README.md`): the library of
-kept analyses, volunteering, value nets and the AI explainer. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Beyond upstream's browser build, this site adds (as `patches/`, each offered upstream):
+
+- **The library**: game analyses kept in your browser (IndexedDB), with their games, browsed and reopened later.
+- **Your open game survives a reload**, with its variations.
+- **The AI explainer**: why the sim's pick is best, in words. Free on this site (a few explanations a day each,
+  DeepSeek V4.1 Flash by default, or Gemma or MiMo), or with your own key for OpenAI, OpenRouter, DeepSeek, Gemini
+  or Anthropic (kept in your browser, passed through this site to the provider, never stored).
+- **Phones**: plays can be submitted by tapping, Analyze game in the menu, the lexicon list fixed, the last-used
+  lexicon remembered.
+
+Not yet in the browser: value nets (design in [docs/VALUE-NETS.md](docs/VALUE-NETS.md)) and volunteering for
+Woogles' analysis queue.
 
 ## Run your own
 
@@ -39,6 +49,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md). In short: an R2 bucket, `scripts/fetch-ups
 
 | Path | What |
 |---|---|
+| `examples/` | GitHub Actions for a deployment repository: hourly upstream upgrades, end-to-end tested before serving |
 | `worker/` | The Cloudflare Worker (`src/`) and the site's own static files (`public/`: service worker, web app manifest, icons) |
 | `scripts/` | Fetch and check an upstream release, build from upstream source (with `patches/`), upload to R2, mirror lexica |
 | `patches/` | Changes to upstream carried here until upstream has them (each also offered upstream) |
