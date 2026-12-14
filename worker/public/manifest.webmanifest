@@ -1,0 +1,25 @@
+{
+  "name": "Macondo",
+  "short_name": "Macondo",
+  "description": "The crossword board game analyzer, in your browser: sims, endgames, pre-endgames and game analysis.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#1a1b1e",
+  "theme_color": "#1a1b1e",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "file_handlers": [
+    { "action": "/", "accept": { "application/x-gcg": [".gcg"], "text/plain": [".gcg", ".cgp"] }, "launch_type": "single-client" }
+  ],
+  "share_target": {
+    "action": "/share", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" }
+  },
+  "categories": ["games", "utilities"]
+}
