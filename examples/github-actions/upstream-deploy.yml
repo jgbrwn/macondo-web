@@ -42,7 +42,8 @@ jobs:
           live=$(curl -fsS "$SITE/__version/$slot" || true)
           echo "ref=$ref slot=$slot live=$live hash=$hash"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"; echo "slot=$slot" >> "$GITHUB_OUTPUT"
-          if [ "$ref" != master ] && { [ "$live" = "$ref" ] || [ "$live" = "$ref+web.$hash" ]; }; then echo "up to date"; else echo "go=1" >> "$GITHUB_OUTPUT"; fi
+          want=$ref; ls macondo-web/patches/*.patch >/dev/null 2>&1 && want="$ref+web.$hash"
+          if [ "$ref" != master ] && [ "$live" = "$want" ]; then echo "up to date"; else echo "go=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.v.outputs.go == '1'
         with: { go-version: stable, cache: false }
