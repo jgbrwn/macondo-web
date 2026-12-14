@@ -1,0 +1,23 @@
+# Deploys the Worker (the pinned macondo-web code with ./wrangler.jsonc) when main changes, then smoke-tests the site.
+name: deploy
+on:
+  push: { branches: [main], paths: [wrangler.jsonc, macondo-web, .github/workflows/deploy.yml] }
+  workflow_dispatch:
+concurrency: { group: deploy, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: true }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: cd macondo-web/worker && npm ci --silent && npx tsc && npx vitest run
+      - run: npx --prefix macondo-web/worker wrangler deploy --config wrangler.jsonc
+      - name: Smoke test
+        working-directory: macondo-web/test
+        env: { BASE: "${{ vars.SITE }}" }
+        run: npm ci --silent && npx playwright install --with-deps chromium >/dev/null && npx playwright test --project=desktop -g smoke

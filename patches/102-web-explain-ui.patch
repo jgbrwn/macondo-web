@@ -1,0 +1,153 @@
+From fc909a563723cff0840adb90aee295fb927bf4ad Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:55:20 +0000
+Subject: [PATCH 102/102] Show Explain and the explanation settings in the
+ browser
+
+The settings show the site's provider (models, no key) and the others
+with a key field, saying where the key goes.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .../github.com/domino14/macondo/gui/models.ts |  9 +++++++
+ gui/frontend/src/panels/Explain.tsx           | 24 +++++++++++++------
+ gui/frontend/src/panels/Moves.tsx             |  7 +++---
+ 3 files changed, 29 insertions(+), 11 deletions(-)
+
+diff --git a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
+index be0a16e9..ac94a255 100644
+--- a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
++++ b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
+@@ -1127,6 +1127,12 @@ export class ExplainProvider {
+      */
+     "local": boolean;
+ 
++    /**
++     * The site's own provider (the browser's: its relay serves the
++     * models, free to the user, with no key needed).
++     */
++    "site": boolean;
++
+     /**
+      * Note says anything about the provider's prices worth knowing.
+      */
+@@ -1154,6 +1160,9 @@ export class ExplainProvider {
+         if (!("local" in $$source)) {
+             this["local"] = false;
+         }
++        if (!("site" in $$source)) {
++            this["site"] = false;
++        }
+         if (!("hasKey" in $$source)) {
+             this["hasKey"] = false;
+         }
+diff --git a/gui/frontend/src/panels/Explain.tsx b/gui/frontend/src/panels/Explain.tsx
+index d2933dc5..80aa389e 100644
+--- a/gui/frontend/src/panels/Explain.tsx
++++ b/gui/frontend/src/panels/Explain.tsx
+@@ -24,6 +24,7 @@ import remarkGfm from "remark-gfm";
+ import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
+ import { ExplainSettings, type ExplainProvider, type ExplainUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
+ import type { Model, Price } from "../../bindings/github.com/domino14/macondo/explainer/models";
++import { isWeb } from "../phone";
+ import { posKey, useApp } from "../store";
+ 
+ // What a typical explanation sends and gets back, in tokens (the prompt,
+@@ -122,7 +123,7 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+   const provider = providers.find((p) => p.name === settings.provider) ?? providers.find((p) => p.configured) ?? null;
+   const modelID = settings.model || provider?.default || "";
+   const model = provider?.models?.find((m) => m.id === modelID);
+-  const cost = provider?.local ? "free" : typicalCost(model?.price);
++  const cost = provider?.local || provider?.site ? "free" : typicalCost(model?.price);
+   const ask = () => {
+     setVs(first);
+     setOpen(true);
+@@ -131,8 +132,8 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+     <Modal opened={open} onClose={() => setOpen(false)} title="Explain the best play?" size="md" centered>
+       <Stack gap="sm">
+         <Text size="sm">
+-          {provider?.local ? "Ask" : "Send this position to"} {provider?.label ?? "the provider set"} ({model?.label ?? modelID})?{" "}
+-          {cost === "free" ? "It's free." : cost ? `An explanation costs ${cost}.` : "The app doesn't know what it costs."}
++          {provider?.local ? "Ask" : "Send this position to"} {provider?.label ?? "the provider set"} ({model?.label ?? (modelID || "its default model")})?{" "}
++          {provider?.site ? "It's free on this site, within a daily limit." : cost === "free" ? "It's free." : cost ? `An explanation costs ${cost}.` : "The app doesn't know what it costs."}
+         </Text>
+         <Select
+           label="Compare the best play with"
+@@ -262,13 +263,13 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+         </Text>
+         <Select
+           label="Provider"
+-          description={provider?.note ? `Prices: ${provider.note}` : undefined}
++          description={provider?.note ? (provider.site ? provider.note : `Prices: ${provider.note}`) : undefined}
+           data={providers.map((p) => ({ value: p.name, label: p.label + (p.hasKey ? "" : " (no key yet)") }))}
+           value={provider?.name ?? null}
+           onChange={(v) => v && set({ provider: v, model: "" })}
+           allowDeselect={false}
+         />
+-        {provider && !provider.local && (
++        {provider && !provider.local && !provider.site && (
+           <Stack gap={4}>
+             <Text size="sm" fw={500}>
+               API key
+@@ -279,7 +280,7 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+                   Saved
+                 </Badge>
+                 <Text size="xs" c="dimmed">
+-                  as {provider.keyConfig} in Macondo's config.yaml
++                  {isWeb ? "in this browser's settings" : `as ${provider.keyConfig} in Macondo's config.yaml`}
+                 </Text>
+                 <Button size="compact-xs" variant="subtle" onClick={() => setChangingKey(true)}>
+                   Change
+@@ -290,7 +291,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+                 <PasswordInput
+                   style={{ flex: 1 }}
+                   placeholder={`Your ${provider.label} API key`}
+-                  description={`Kept as ${provider.keyConfig} in Macondo's config.yaml, on this computer`}
++                  description={
++                    isWeb
++                      ? `Kept in this browser. It goes only through this site to ${provider.label}, which isn't kept or logged here.`
++                      : `Kept as ${provider.keyConfig} in Macondo's config.yaml, on this computer`
++                  }
+                   // Under the box, so that Save key lines up with it.
+                   inputWrapperOrder={["label", "input", "description", "error"]}
+                   value={key}
+@@ -304,6 +309,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+             )}
+           </Stack>
+         )}
++        {provider?.site && (
++          <Text size="xs" c="dimmed">
++            Free, with no key: this site asks a model for you, within a daily limit. For more, pick another provider and add your own key.
++          </Text>
++        )}
+         {provider?.local && (
+           <Text size="xs" c="dimmed">
+             Runs on this computer, free: llama-server at the llamacpp-base-url in Macondo's config.yaml.
+diff --git a/gui/frontend/src/panels/Moves.tsx b/gui/frontend/src/panels/Moves.tsx
+index 71668233..dd15905b 100644
+--- a/gui/frontend/src/panels/Moves.tsx
++++ b/gui/frontend/src/panels/Moves.tsx
+@@ -119,9 +119,8 @@ export function Moves() {
+   // A language model explains the sim's best play, with two tiles or more
+   // in the bag; the explanation of the position, if there is one, is
+   // opened again rather than paid for again.
+-  // Not in the browser: no key there (an explain service on Woogles is to
+-  // come).
+-  const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
++  // In the browser the site's model explains, or the user's own key's.
++  const explainOK = pos.playing && pos.inBag >= 2;
+   const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
+   // Asking a model costs money: confirmed first.
+   const [askExplain, explainGate] = useExplainGate();
+@@ -270,7 +269,7 @@ export function Moves() {
+                 {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                 <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
+                 {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+-                {!isWeb && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
++                <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>
+               </Menu.Dropdown>
+             </Menu>
+           ) : (
+-- 
+2.43.0
+

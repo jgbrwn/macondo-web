@@ -1,0 +1,23 @@
+macondo-web
+Copyright (C) 2026 jgbrwn and contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. See LICENSE.
+
+This project serves, and builds from source, Macondo:
+  Macondo, a crossword board game AI. Copyright (C) César Del Solar and Macondo's contributors.
+  https://github.com/domino14/macondo, GNU General Public License v3.0.
+  The app's files served by a deployment are upstream's release bundles ("analysis-board-<version>.tar.gz") or
+  builds of upstream's source at a tag with this repository's patches/ applied. The corresponding source for any
+  version served is upstream's source at that tag plus patches/ in this repository at the commit that deployed it.
+
+Macondo's browser build includes third-party software under their own licenses (among them React, Mantine,
+three.js, the Go runtime's wasm_exec.js, Courier Prime); see upstream's repository for their notices.
+
+Word lists (lexica) are the files Woogles.io publishes for its tools and are subject to their owners' terms (NASPA
+Word List: NASPA; Collins Scrabble Words: HarperCollins; others: their publishers). They are not part of this
+repository and not covered by its license.
+
+SCRABBLE is a trademark of Hasbro, Inc. in the USA and Canada and of J.W. Spear & Sons Ltd (Mattel) elsewhere.
+macondo-web is independent and not affiliated with or endorsed by Woogles.io, NASPA, Collins, Hasbro or Mattel.

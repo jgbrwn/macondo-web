@@ -1,0 +1,29 @@
+From d576ba832bf0ea189e1341653e8cc8a7f2cd308b Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:46:41 +0000
+Subject: [PATCH 1/6] gui: the phone header says To play or Final pass for a
+ game in progress
+
+It said Game over at the last position whatever the game's state; the wide header checks playing and waiting.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ gui/frontend/src/App.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/gui/frontend/src/App.tsx b/gui/frontend/src/App.tsx
+index ea260319..383695bd 100644
+--- a/gui/frontend/src/App.tsx
++++ b/gui/frontend/src/App.tsx
+@@ -735,7 +735,7 @@ function PhoneWorkbench({
+               <IconChevronLeft size={20} />
+             </ActionIcon>
+             <Text size="xs" w={86} ta="center">
+-              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : "Game over"}
++              {turn < game.turns.length ? `Move ${turn + 1}/${game.turns.length}` : game.positions[turn].playing ? "To play" : game.positions[turn].waiting ? "Final pass" : "Game over"}
+             </Text>
+             <ActionIcon size="lg" variant="subtle" onClick={() => step(1)} aria-label="Next move">
+               <IconChevronRight size={20} />
+-- 
+2.43.0
+

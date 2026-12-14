@@ -1,0 +1,233 @@
+From 73ec4d396c29b9f9f1806059162d85611043feb3 Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:55:20 +0000
+Subject: [PATCH 101/102] Explanations in the browser: the site's model, or the
+ user's own key
+
+The page may call no one but the site serving it, so explanations go
+through the site: its own provider (free, no key, the site's Worker says
+which models) and the others with the user's key, kept in the browser's
+settings, over the same protocol.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ explainer/clients_js.go | 99 +++++++++++++++++++++++++++++++++++++++--
+ explainer/models.go     |  9 +++-
+ gui/explain.go          | 16 +++++--
+ gui/main_js.go          |  3 ++
+ 4 files changed, 119 insertions(+), 8 deletions(-)
+
+diff --git a/explainer/clients_js.go b/explainer/clients_js.go
+index cdda1d95..c4a2f4b6 100644
+--- a/explainer/clients_js.go
++++ b/explainer/clients_js.go
+@@ -4,13 +4,104 @@ package explainer
+ 
+ import (
+ 	"context"
+-	"errors"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"sync"
++	"syscall/js"
++	"time"
+ 
+ 	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+ )
+ 
+-// In the browser there are no providers' clients: their SDKs would be
+-// most of the app's size, and a key typed into a page is a key given away.
++// In the browser there are no providers' SDKs (they would be most of the
++// app's size) and a page may call no one but the site serving it: the
++// site's own provider ("site", whose key is the site's) and the others
++// (with the user's own key, kept in this browser) are asked through the
++// site, as OpenAI's chat protocol (compat.go).
++
++// siteOrigin is the address of the site serving the page.
++func siteOrigin() string {
++	return js.Global().Get("location").Get("origin").String()
++}
++
+ func (s *Service) createClient(ctx context.Context) (interfaces.LLM, error) {
+-	return nil, errors.New("explanations aren't available in the browser")
++	c := &compatLLM{model: s.config.Model}
++	switch s.config.Provider {
++	case "site":
++		c.baseURL = siteOrigin() + "/explain/v1"
++	case "openai", "openrouter", "deepseek", "gemini", "anthropic":
++		if s.config.APIKey == "" {
++			return nil, fmt.Errorf("there's no %s API key: add one in the explanation's settings", ProviderNamed(s.config.Provider).Label)
++		}
++		c.baseURL = siteOrigin() + "/explain/byok/" + s.config.Provider
++		c.key = s.config.APIKey
++		if c.model == "" {
++			c.model = ProviderNamed(s.config.Provider).Default
++		}
++	default:
++		return nil, fmt.Errorf("%s isn't available in the browser", s.config.Provider)
++	}
++	return c, nil
++}
++
++func init() {
++	// The providers here: the site's (the default) and those with a key.
++	// Those that run on the user's computer can't be reached.
++	providers := []Provider{{
++		Name: "site", Label: "Macondo web", Site: true,
++		Note: "free on this site, within a daily limit; for more, use your own key with another provider",
++	}}
++	for _, p := range Providers {
++		if !p.Local {
++			providers = append(providers, p)
++		}
++	}
++	Providers = providers
++	openRouterModelsURL = siteOrigin() + "/explain/byok/openrouter/models"
++	SiteModels = siteModels
++}
++
++// The models the site offers (its Worker says), kept a few minutes.
++var site struct {
++	mu     sync.Mutex
++	models []Model
++	def    string
++	at     time.Time
++}
++
++func siteModels(ctx context.Context) ([]Model, string, error) {
++	site.mu.Lock()
++	defer site.mu.Unlock()
++	if site.models != nil && time.Since(site.at) < 5*time.Minute {
++		return site.models, site.def, nil
++	}
++	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
++	defer cancel()
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, siteOrigin()+"/explain/models", nil)
++	if err != nil {
++		return nil, "", err
++	}
++	resp, err := http.DefaultClient.Do(req)
++	if err != nil {
++		return nil, "", fmt.Errorf("the site's models: %w", err)
++	}
++	defer resp.Body.Close()
++	if resp.StatusCode != http.StatusOK {
++		return nil, "", fmt.Errorf("the site's models: %s", resp.Status)
++	}
++	var list struct {
++		Site    bool                         `json:"site"`
++		Default string                       `json:"default"`
++		Models  []struct{ ID, Label string } `json:"models"`
++	}
++	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
++		return nil, "", fmt.Errorf("the site's models: %w", err)
++	}
++	var ms []Model
++	for _, m := range list.Models {
++		ms = append(ms, Model{ID: m.ID, Label: m.Label, Price: &Price{}})
++	}
++	site.models, site.def, site.at = ms, list.Default, time.Now()
++	return ms, list.Default, nil
+ }
+diff --git a/explainer/models.go b/explainer/models.go
+index 47e94a23..9c269fed 100644
+--- a/explainer/models.go
++++ b/explainer/models.go
+@@ -58,6 +58,9 @@ type Provider struct {
+ 	// Local providers run on the user's own machine: free, and with no
+ 	// key needed.
+ 	Local bool `json:"local"`
++	// The site's own provider (the browser's: its relay serves the
++	// models, free to the user, with no key needed).
++	Site bool `json:"site"`
+ 	// Note says anything about the provider's prices worth knowing.
+ 	Note string `json:"note,omitempty"`
+ }
+@@ -136,6 +139,10 @@ var Providers = []Provider{
+ 	},
+ }
+ 
++// SiteModels, where the browser has a site's provider, are the models it
++// offers and the default (nil elsewhere).
++var SiteModels func(ctx context.Context) (models []Model, def string, err error)
++
+ // ProviderNamed is the provider of that name, nil if there's none.
+ func ProviderNamed(name string) *Provider {
+ 	for i := range Providers {
+@@ -153,7 +160,7 @@ func PriceOf(provider, model string) *Price {
+ 	if p == nil {
+ 		return nil
+ 	}
+-	if p.Local {
++	if p.Local || p.Site {
+ 		return &Price{}
+ 	}
+ 	for _, m := range p.Models {
+diff --git a/gui/explain.go b/gui/explain.go
+index 92a3a01c..f8577b87 100644
+--- a/gui/explain.go
++++ b/gui/explain.go
+@@ -35,7 +35,8 @@ import (
+ // kept): "" the move the record makes there, explainVsRunnerUp the sim's second best, explainVsNone nothing, else a
+ // play in the engine's notation, simmed with the others. A play compared
+ // with that is the sim's best is contrasted with the runner-up instead.
+-// The providers' API keys are kept in Macondo's config.yaml.
++// The providers' API keys are kept in Macondo's config.yaml (in the
++// browser, in its settings: they go only through the site to the provider).
+ type ExplainSettings struct {
+ 	Provider string `yaml:"provider,omitempty" json:"provider"`
+ 	Model    string `yaml:"model,omitempty" json:"model"`
+@@ -120,9 +121,15 @@ func (s *GameService) ExplainProviders() []ExplainProvider {
+ 	configured := s.cfg.GetString(config.ConfigGenaiProvider)
+ 	out := make([]ExplainProvider, 0, len(explainer.Providers))
+ 	for _, p := range explainer.Providers {
++		// The site's models are its Worker's to say.
++		if p.Site && explainer.SiteModels != nil {
++			if ms, def, err := explainer.SiteModels(context.Background()); err == nil {
++				p.Models, p.Default = ms, def
++			}
++		}
+ 		out = append(out, ExplainProvider{
+ 			Provider:   p,
+-			HasKey:     p.Local || s.cfg.GetString(p.KeyConfig) != "",
++			HasKey:     p.Local || p.Site || s.cfg.GetString(p.KeyConfig) != "",
+ 			Configured: p.Name == configured,
+ 		})
+ 	}
+@@ -173,7 +180,7 @@ func (s *GameService) Explain(turns int, st ExplainSettings, sim SimSettings, ex
+ 	if p == nil {
+ 		return nil, fmt.Errorf("no provider %q", provider)
+ 	}
+-	if !p.Local && s.cfg.GetString(p.KeyConfig) == "" && os.Getenv("MACONDO_NO_LLM") != "1" {
++	if !p.Local && !p.Site && s.cfg.GetString(p.KeyConfig) == "" && os.Getenv("MACONDO_NO_LLM") != "1" {
+ 		return nil, fmt.Errorf("there's no %s API key: add one in the explanation's settings", p.Label)
+ 	}
+ 	model := st.Model
+@@ -241,6 +248,9 @@ func costNote(p *explainer.Provider, res *explainer.ExplainResult) string {
+ 	if p.Local {
+ 		return "run on this computer"
+ 	}
++	if p.Site {
++		return "free on this site"
++	}
+ 	note := "at " + p.Label + "'s list prices"
+ 	if p.Name == "deepseek" {
+ 		if explainer.DeepSeekOffPeak(time.Now()) {
+diff --git a/gui/main_js.go b/gui/main_js.go
+index 2395b12d..abcee064 100644
+--- a/gui/main_js.go
++++ b/gui/main_js.go
+@@ -87,6 +87,9 @@ func main() {
+ 		log.Warn().Err(err).Msg("config")
+ 	}
+ 	cfg.Set(config.ConfigDataPath, DataPath)
++	// Explanations come from the site's own model unless the user picks
++	// another provider (explainer/clients_js.go).
++	cfg.Set(config.ConfigGenaiProvider, "site")
+ 	if lex := hostObj.Get("lexicon"); lex.Type() == js.TypeString && lex.String() != "" {
+ 		cfg.Set(config.ConfigDefaultLexicon, lex.String())
+ 	}
+-- 
+2.43.0
+

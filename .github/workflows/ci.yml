@@ -2,6 +2,7 @@ name: ci
 on:
   push: { branches: [main] }
   pull_request:
+  schedule: [{ cron: "5 8 * * *" }]
 permissions: { contents: read }
 jobs:
   worker:
@@ -16,3 +17,5 @@ jobs:
         run: shellcheck -S warning scripts/*.sh
       - name: Upstream pin is checkable
         run: sh scripts/fetch-upstream.sh
+      - name: Patches apply to the pinned release and upstream master
+        run: git config --global user.email ci@example.invalid && git config --global user.name ci && sh scripts/check-patches.sh

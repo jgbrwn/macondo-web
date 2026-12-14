@@ -9,6 +9,7 @@
 set -eu
 ref=${1:-master}
 patches=1; [ "${2:-}" = --no-patches ] && patches=
+patchdir=${PATCHES_DIR:-}
 here=$(cd "$(dirname "$0")/.." && pwd)
 src=${MACONDO_SRC:-$here/build/src}
 repo=${UPSTREAM_REPO:-domino14/macondo}
@@ -20,12 +21,15 @@ else
 fi
 version=$(git -C "$src" describe --tags --always)
 if [ -n "$patches" ]; then
-  for p in "$here"/patches/*.patch; do
+  for p in "${patchdir:-$here/patches}"/*.patch; do
     [ -f "$p" ] || continue
     echo "patch: $(basename "$p")"
     git -C "$src" apply --3way "$p" || { echo "patches/$(basename "$p") no longer applies to $ref" >&2; exit 1; }
   done
-  [ -n "$(ls "$here"/patches/*.patch 2>/dev/null)" ] && version="$version+web"
+  # The patches' hash in the version: a version's files never change in R2.
+  if [ -n "$(ls "$here"/patches/*.patch 2>/dev/null)" ]; then
+    version="$version+web.$(cat "$here"/patches/*.patch | sha256sum | cut -c1-8)"
+  fi
 fi
 (cd "$src/gui/frontend" && npm ci --silent)
 (cd "$src" && sh gui/web/build.sh)
@@ -33,4 +37,5 @@ stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 (cd "$src" && sh gui/web/bundle.sh "$version" "$stage" >/dev/null)
 out="$here/build/$version"; rm -rf "$out"; mkdir -p "$out"
 tar -xzf "$stage/analysis-board-$version.tar.gz" -C "$out"
+echo "$version" > "$here/build/LAST_VERSION"
 echo "$version -> $out"

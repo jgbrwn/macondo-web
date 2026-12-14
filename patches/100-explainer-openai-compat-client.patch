@@ -1,0 +1,529 @@
+From 59249b3bd749a06e2f9938bd14a53e21fc3070bf Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:55:19 +0000
+Subject: [PATCH 100/102] A client of our own for the OpenAI chat protocol
+
+It runs the explainer's tool loop with no SDK behind it, so that the
+browser's build can ask a model (the SDKs would be most of its size:
+this is 190 KB of gui.wasm). Its refusals carry their status and
+Retry-After, which the retry reads.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ explainer/compat.go      | 297 +++++++++++++++++++++++++++++++++++++++
+ explainer/compat_test.go | 171 ++++++++++++++++++++++
+ explainer/service.go     |   9 +-
+ 3 files changed, 476 insertions(+), 1 deletion(-)
+ create mode 100644 explainer/compat.go
+ create mode 100644 explainer/compat_test.go
+
+diff --git a/explainer/compat.go b/explainer/compat.go
+new file mode 100644
+index 00000000..d584727c
+--- /dev/null
++++ b/explainer/compat.go
+@@ -0,0 +1,297 @@
++package explainer
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"net/http"
++	"strconv"
++	"strings"
++	"time"
++
++	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
++)
++
++// A client of our own for the OpenAI chat protocol, behind the agent SDK's
++// interfaces.LLM: the explainer's tools, its system prompt and its limit on
++// tool rounds, run as the protocol's tool loop. It has no SDK behind it, so
++// the browser's build has it (the SDKs would be most of that app's size),
++// asking through the site that serves the page (clients_js.go).
++
++// compatTimeout is the longest to wait for one request's reply.
++const compatTimeout = 4 * time.Minute
++
++// compatLLM is a model behind an OpenAI-compatible endpoint (its base URL,
++// which the path /chat/completions follows).
++type compatLLM struct {
++	baseURL string
++	key     string // "": none sent
++	model   string // "": the endpoint's default
++	http    *http.Client
++}
++
++func (c *compatLLM) Name() string            { return "openai-compatible" }
++func (c *compatLLM) SupportsStreaming() bool { return false }
++
++// compatError is the endpoint's refusal: its status, what it says, and how
++// long it asks to wait.
++type compatError struct {
++	Status     int
++	Message    string
++	RetryAfter time.Duration
++}
++
++func (e *compatError) Error() string {
++	if e.Message == "" {
++		return "the model's endpoint answered " + strconv.Itoa(e.Status) + " " + http.StatusText(e.Status)
++	}
++	return e.Message
++}
++
++type compatMessage struct {
++	Role       string           `json:"role"`
++	Content    string           `json:"content"`
++	ToolCalls  []compatToolCall `json:"tool_calls,omitempty"`
++	ToolCallID string           `json:"tool_call_id,omitempty"`
++	// A model that thinks before it calls a tool wants its thoughts back
++	// with the call (DeepSeek's does).
++	Reasoning string `json:"reasoning_content,omitempty"`
++}
++
++type compatToolCall struct {
++	ID       string `json:"id"`
++	Type     string `json:"type"`
++	Function struct {
++		Name      string `json:"name"`
++		Arguments string `json:"arguments"`
++	} `json:"function"`
++}
++
++type compatReply struct {
++	Model   string `json:"model"`
++	Choices []struct {
++		Message      compatMessage `json:"message"`
++		FinishReason string        `json:"finish_reason"`
++	} `json:"choices"`
++	Usage *struct {
++		Prompt     int `json:"prompt_tokens"`
++		Completion int `json:"completion_tokens"`
++		Total      int `json:"total_tokens"`
++		Details    *struct {
++			Reasoning int `json:"reasoning_tokens"`
++		} `json:"completion_tokens_details"`
++	} `json:"usage"`
++}
++
++// complete sends a request, reads the reply and counts its tokens in out.
++func (c *compatLLM) complete(ctx context.Context, msgs []compatMessage, tools []map[string]any, out *interfaces.LLMResponse) (*compatMessage, error) {
++	req := map[string]any{"messages": msgs}
++	if c.model != "" {
++		req["model"] = c.model
++	}
++	if len(tools) > 0 {
++		req["tools"] = tools
++	}
++	body, err := json.Marshal(req)
++	if err != nil {
++		return nil, err
++	}
++	// A model that never answers is given up on.
++	ctx, cancel := context.WithTimeout(ctx, compatTimeout)
++	defer cancel()
++	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.baseURL, "/")+"/chat/completions", bytes.NewReader(body))
++	if err != nil {
++		return nil, err
++	}
++	hr.Header.Set("Content-Type", "application/json")
++	if c.key != "" {
++		hr.Header.Set("Authorization", "Bearer "+c.key)
++	}
++	client := c.http
++	if client == nil {
++		client = http.DefaultClient
++	}
++	resp, err := client.Do(hr)
++	if err != nil {
++		return nil, fmt.Errorf("the model's endpoint: %w", err)
++	}
++	defer resp.Body.Close()
++	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
++	if err != nil {
++		return nil, fmt.Errorf("the model's endpoint: %w", err)
++	}
++	if resp.StatusCode != http.StatusOK {
++		ce := &compatError{Status: resp.StatusCode}
++		if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs >= 0 {
++			ce.RetryAfter = time.Duration(secs) * time.Second
++		}
++		// {"error": {"message": ...}}, or {"error": "..."}, or {"message": ...}.
++		var e struct {
++			Error   json.RawMessage `json:"error"`
++			Message string          `json:"message"`
++		}
++		if json.Unmarshal(data, &e) == nil {
++			var inner struct {
++				Message string `json:"message"`
++			}
++			var s string
++			switch {
++			case json.Unmarshal(e.Error, &inner) == nil && inner.Message != "":
++				ce.Message = inner.Message
++			case json.Unmarshal(e.Error, &s) == nil && s != "":
++				ce.Message = s
++			default:
++				ce.Message = e.Message
++			}
++		}
++		if len(ce.Message) > 400 {
++			ce.Message = ce.Message[:400] + "..."
++		}
++		return nil, ce
++	}
++	var r compatReply
++	if err := json.Unmarshal(data, &r); err != nil {
++		return nil, fmt.Errorf("the model's endpoint sent something that isn't a reply: %w", err)
++	}
++	if len(r.Choices) == 0 {
++		return nil, fmt.Errorf("the model sent no reply")
++	}
++	if r.Model != "" {
++		out.Model = r.Model
++	}
++	if u := r.Usage; u != nil {
++		if out.Usage == nil {
++			out.Usage = &interfaces.TokenUsage{}
++		}
++		out.Usage.InputTokens += u.Prompt
++		out.Usage.OutputTokens += u.Completion
++		out.Usage.TotalTokens += u.Total
++		if u.Details != nil {
++			out.Usage.ReasoningTokens += u.Details.Reasoning
++		}
++	}
++	out.StopReason = r.Choices[0].FinishReason
++	return &r.Choices[0].Message, nil
++}
++
++// compatTools are the tools as the protocol describes them.
++func compatTools(tools []interfaces.Tool) []map[string]any {
++	var out []map[string]any
++	for _, t := range tools {
++		props := map[string]any{}
++		var required []string
++		for name, p := range t.Parameters() {
++			props[name] = compatParam(p)
++			if p.Required {
++				required = append(required, name)
++			}
++		}
++		params := map[string]any{"type": "object", "properties": props}
++		if len(required) > 0 {
++			params["required"] = required
++		}
++		out = append(out, map[string]any{"type": "function", "function": map[string]any{
++			"name": t.Name(), "description": t.Description(), "parameters": params,
++		}})
++	}
++	return out
++}
++
++func compatParam(p interfaces.ParameterSpec) map[string]any {
++	m := map[string]any{"type": p.Type}
++	if p.Description != "" {
++		m["description"] = p.Description
++	}
++	if len(p.Enum) > 0 {
++		m["enum"] = p.Enum
++	}
++	if p.Items != nil {
++		m["items"] = compatParam(*p.Items)
++	}
++	return m
++}
++
++func (c *compatLLM) GenerateWithToolsDetailed(ctx context.Context, prompt string, tools []interfaces.Tool, options ...interfaces.GenerateOption) (*interfaces.LLMResponse, error) {
++	opts := &interfaces.GenerateOptions{}
++	for _, o := range options {
++		o(opts)
++	}
++	maxRounds := opts.MaxIterations
++	if maxRounds == 0 {
++		maxRounds = 2
++	}
++	var msgs []compatMessage
++	if opts.SystemMessage != "" {
++		msgs = append(msgs, compatMessage{Role: "system", Content: opts.SystemMessage})
++	}
++	msgs = append(msgs, compatMessage{Role: "user", Content: prompt})
++	byName := map[string]interfaces.Tool{}
++	for _, t := range tools {
++		byName[t.Name()] = t
++	}
++	defs := compatTools(tools)
++	out := &interfaces.LLMResponse{Model: c.model}
++
++	for round := 0; round < maxRounds; round++ {
++		m, err := c.complete(ctx, msgs, defs, out)
++		if err != nil {
++			return nil, err
++		}
++		if len(m.ToolCalls) == 0 {
++			return out, c.answer(out, m)
++		}
++		msgs = append(msgs, *m)
++		for _, call := range m.ToolCalls {
++			result := ""
++			if t, ok := byName[call.Function.Name]; !ok {
++				result = "Error: tool not found: " + call.Function.Name
++			} else if r, err := t.Execute(ctx, call.Function.Arguments); err != nil {
++				result = "Error: " + err.Error()
++			} else {
++				result = r
++			}
++			msgs = append(msgs, compatMessage{Role: "tool", ToolCallID: call.ID, Content: result})
++		}
++	}
++	// Out of rounds: one more request, without tools, for a conclusion.
++	// A user's message: some models (Qwen's) refuse a system message after the first.
++	msgs = append(msgs, compatMessage{Role: "user", Content: "Please provide your final response based on the information available. Do not request any additional tools."})
++	m, err := c.complete(ctx, msgs, nil, out)
++	if err != nil {
++		return nil, err
++	}
++	return out, c.answer(out, m)
++}
++
++// answer takes the model's final message as the response's content. A
++// model that thinks at length can spend all it was allowed on that and say
++// nothing, which is an error to name rather than an empty explanation.
++func (c *compatLLM) answer(out *interfaces.LLMResponse, m *compatMessage) error {
++	out.Content = strings.TrimSpace(m.Content)
++	switch {
++	case out.Content != "":
++		return nil
++	case out.StopReason == "length":
++		return errors.New("the model ran out of room before it answered (it thought for too long): try another model")
++	}
++	return errors.New("the model sent an empty answer")
++}
++
++func (c *compatLLM) GenerateWithTools(ctx context.Context, prompt string, tools []interfaces.Tool, options ...interfaces.GenerateOption) (string, error) {
++	r, err := c.GenerateWithToolsDetailed(ctx, prompt, tools, options...)
++	if err != nil {
++		return "", err
++	}
++	return r.Content, nil
++}
++
++func (c *compatLLM) GenerateDetailed(ctx context.Context, prompt string, options ...interfaces.GenerateOption) (*interfaces.LLMResponse, error) {
++	return c.GenerateWithToolsDetailed(ctx, prompt, nil, options...)
++}
++
++func (c *compatLLM) Generate(ctx context.Context, prompt string, options ...interfaces.GenerateOption) (string, error) {
++	return c.GenerateWithTools(ctx, prompt, nil, options...)
++}
+diff --git a/explainer/compat_test.go b/explainer/compat_test.go
+new file mode 100644
+index 00000000..63c2b73a
+--- /dev/null
++++ b/explainer/compat_test.go
+@@ -0,0 +1,171 @@
++package explainer
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
++	"github.com/matryer/is"
++)
++
++// compatTool is a tool that returns what it was asked about.
++type compatTool struct{}
++
++func (compatTool) Name() string        { return "echo" }
++func (compatTool) Description() string { return "echoes" }
++func (compatTool) Parameters() map[string]interfaces.ParameterSpec {
++	return map[string]interfaces.ParameterSpec{"word": {Type: "string", Description: "a word", Required: true}}
++}
++func (t compatTool) Run(ctx context.Context, args string) (string, error) {
++	return t.Execute(ctx, args)
++}
++func (compatTool) Execute(ctx context.Context, args string) (string, error) {
++	var a struct{ Word string }
++	if err := json.Unmarshal([]byte(strings.ToLower(args)), &a); err != nil {
++		return "", err
++	}
++	return "echo:" + a.Word, nil
++}
++
++// compatServer answers each request with the next of the replies, and keeps
++// the requests.
++func compatServer(t *testing.T, replies ...string) (*compatLLM, *[]map[string]any, *[]string) {
++	t.Helper()
++	var reqs []map[string]any
++	var auth []string
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.URL.Path != "/v1/chat/completions" {
++			t.Errorf("path %s", r.URL.Path)
++		}
++		b, _ := io.ReadAll(r.Body)
++		var m map[string]any
++		_ = json.Unmarshal(b, &m)
++		reqs = append(reqs, m)
++		auth = append(auth, r.Header.Get("Authorization"))
++		i := len(reqs) - 1
++		if i >= len(replies) {
++			i = len(replies) - 1
++		}
++		if strings.HasPrefix(replies[i], "!") {
++			w.Header().Set("Retry-After", "3")
++			w.WriteHeader(429)
++			_, _ = w.Write([]byte(replies[i][1:]))
++			return
++		}
++		_, _ = w.Write([]byte(replies[i]))
++	}))
++	t.Cleanup(srv.Close)
++	return &compatLLM{baseURL: srv.URL + "/v1", key: "k-123456", model: "m1", http: srv.Client()}, &reqs, &auth
++}
++
++const toolReply = `{"model":"m1","choices":[{"message":{"role":"assistant","content":"","reasoning_content":"hmm","tool_calls":[{"id":"c1","type":"function","function":{"name":"echo","arguments":"{\"word\":\"QI\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`
++const doneReply = `{"model":"m1","choices":[{"message":{"role":"assistant","content":"  It scores.  "},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":7,"total_tokens":27,"completion_tokens_details":{"reasoning_tokens":3}}}`
++
++func TestCompatToolLoop(t *testing.T) {
++	is := is.New(t)
++	c, reqs, auth := compatServer(t, toolReply, doneReply)
++	r, err := c.GenerateWithToolsDetailed(context.Background(), "explain", []interfaces.Tool{compatTool{}},
++		interfaces.WithSystemMessage("be brief"), interfaces.WithMaxIterations(7))
++	is.NoErr(err)
++	is.Equal(r.Content, "It scores.")
++	is.Equal(r.Usage.InputTokens, 30)
++	is.Equal(r.Usage.OutputTokens, 12)
++	is.Equal(r.Usage.ReasoningTokens, 3)
++	is.Equal(len(*reqs), 2)
++	is.Equal((*auth)[0], "Bearer k-123456")
++	first := (*reqs)[0]
++	is.Equal(first["model"], "m1")
++	tools := first["tools"].([]any)
++	fn := tools[0].(map[string]any)["function"].(map[string]any)
++	is.Equal(fn["name"], "echo")
++	is.Equal(fn["parameters"].(map[string]any)["required"].([]any)[0], "word")
++	// The tool's result and the model's thoughts go back.
++	msgs := (*reqs)[1]["messages"].([]any)
++	is.Equal(len(msgs), 4)
++	is.Equal(msgs[0].(map[string]any)["role"], "system")
++	is.Equal(msgs[2].(map[string]any)["reasoning_content"], "hmm")
++	is.Equal(msgs[3].(map[string]any)["content"], "echo:qi")
++	is.Equal(msgs[3].(map[string]any)["tool_call_id"], "c1")
++}
++
++func TestCompatEndsToolRounds(t *testing.T) {
++	is := is.New(t)
++	// A model that never stops calling is asked for its conclusion, without tools.
++	c, reqs, _ := compatServer(t, toolReply, toolReply, doneReply)
++	r, err := c.GenerateWithToolsDetailed(context.Background(), "explain", []interfaces.Tool{compatTool{}},
++		interfaces.WithMaxIterations(2))
++	is.NoErr(err)
++	is.Equal(r.Content, "It scores.")
++	is.Equal(len(*reqs), 3)
++	_, has := (*reqs)[2]["tools"]
++	is.True(!has)
++	// The request for it is a user's, after the system message at the start.
++	msgs := (*reqs)[2]["messages"].([]any)
++	is.Equal(msgs[len(msgs)-1].(map[string]any)["role"], "user")
++}
++
++func TestCompatUnknownTool(t *testing.T) {
++	is := is.New(t)
++	c, reqs, _ := compatServer(t, strings.ReplaceAll(toolReply, `"echo"`, `"nope"`), doneReply)
++	_, err := c.GenerateWithToolsDetailed(context.Background(), "x", []interfaces.Tool{compatTool{}})
++	is.NoErr(err)
++	msgs := (*reqs)[1]["messages"].([]any)
++	is.True(strings.Contains(msgs[2].(map[string]any)["content"].(string), "tool not found: nope"))
++}
++
++func TestCompatNoKeyNoModel(t *testing.T) {
++	is := is.New(t)
++	c, reqs, auth := compatServer(t, doneReply)
++	c.key, c.model = "", ""
++	_, err := c.Generate(context.Background(), "hi")
++	is.NoErr(err)
++	is.Equal((*auth)[0], "")
++	_, has := (*reqs)[0]["model"]
++	is.True(!has)
++}
++
++func TestCompatErrors(t *testing.T) {
++	is := is.New(t)
++	quickBackoff(t)
++	c, _, _ := compatServer(t, `!{"error":{"message":"the site's free explanations are used up for today","code":"daily_quota_site"}}`)
++	_, err := c.Generate(context.Background(), "hi")
++	var ce *compatError
++	is.True(errorsAs(err, &ce))
++	is.Equal(ce.Status, 429)
++	is.Equal(ce.RetryAfter, 3*time.Second)
++	is.Equal(err.Error(), "the site's free explanations are used up for today")
++	// Retried (it said 3 seconds), and a refusal that won't pass isn't.
++	wait, ok := retryableFailure(err)
++	is.True(ok)
++	is.Equal(wait, 3*time.Second)
++	_, ok = retryableFailure(&compatError{Status: 401})
++	is.True(!ok)
++	_, ok = retryableFailure(&compatError{Status: 429, RetryAfter: time.Hour})
++	is.True(!ok)
++	// A string error, and none.
++	c, _, _ = compatServer(t, `!{"error":"bad"}`)
++	_, err = c.Generate(context.Background(), "hi")
++	is.Equal(err.Error(), "bad")
++	c, _, _ = compatServer(t, `{"choices":[]}`)
++	_, err = c.Generate(context.Background(), "hi")
++	is.True(err != nil)
++}
++
++func errorsAs(err error, target **compatError) bool { return errors.As(err, target) }
++
++func TestCompatEmptyAnswer(t *testing.T) {
++	is := is.New(t)
++	c, _, _ := compatServer(t, `{"choices":[{"message":{"role":"assistant","content":"","reasoning":"..."},"finish_reason":"length"}]}`)
++	_, err := c.Generate(context.Background(), "hi")
++	is.True(err != nil && strings.Contains(err.Error(), "ran out of room"))
++	c, _, _ = compatServer(t, `{"choices":[{"message":{"role":"assistant","content":" "},"finish_reason":"stop"}]}`)
++	_, err = c.Generate(context.Background(), "hi")
++	is.True(err != nil && strings.Contains(err.Error(), "empty answer"))
++}
+diff --git a/explainer/service.go b/explainer/service.go
+index 0703f205..df81cb82 100644
+--- a/explainer/service.go
++++ b/explainer/service.go
+@@ -269,7 +269,7 @@ var transientStatuses = map[int]bool{
+ // this uses - so retrying is ours to do.
+ //
+ // Only the OpenAI-protocol providers (openai, openrouter, and llama.cpp
+-// behind them) report a status code we can read. Gemini and DeepSeek errors
++// behind them, and the browser's, compat.go) report a status code we can read. Gemini and DeepSeek errors
+ // come back untyped and so are never retried.
+ func generateWithRetry(ctx context.Context, client interfaces.LLM, prompt *Prompt,
+ 	tools []interfaces.Tool) (*interfaces.LLMResponse, error) {
+@@ -307,6 +307,13 @@ func generateWithRetry(ctx context.Context, client interfaces.LLM, prompt *Promp
+ // the provider asked us to wait before it. A zero wait means it didn't say and
+ // the caller should use its own backoff.
+ func retryableFailure(err error) (wait time.Duration, retryable bool) {
++	var ce *compatError
++	if errors.As(err, &ce) {
++		if !transientStatuses[ce.Status] {
++			return 0, false
++		}
++		return ce.RetryAfter, ce.RetryAfter <= explainRetryCap
++	}
+ 	var apiErr *oai.Error
+ 	if !errors.As(err, &apiErr) || !transientStatuses[apiErr.StatusCode] {
+ 		return 0, false
+-- 
+2.43.0
+

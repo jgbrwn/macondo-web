@@ -9,12 +9,16 @@
 //   /v/<version>/data/manifest.json  the data's list, with the lexica
 //   /lexica/<file>         word graphs and leaves (R2, else Woogles, kept)
 //   /api/<service>/<method> allowlisted Woogles API calls (POST)
+//   /explain/...           the explainer's relay to language models (explain.ts)
 //   /woog/<id>, /game/<id>, /anno/<id>  open a Woogles game
 //   everything else        the static assets (worker/public)
 
 import { securityHeaders, isHtml } from "./headers";
 import { proxyWoogles } from "./woogles";
 import { serveLexicon, lexicaIndex } from "./lexica";
+import { explainRoute } from "./explain";
+
+export { ExplainCounter } from "./counter";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -26,6 +30,20 @@ export interface Env {
   PIN_VERSION?: string;
   DEFAULT_LEXICON?: string;
   WOOGLES_ORIGIN?: string;
+  // The explainer's relay (explain.ts): the site's key (a secret), the models
+  // it offers ("id[=Label],...", the first the default), the daily limits.
+  NEURALWATT_API_KEY?: string;
+  EXPLAIN_MODELS?: string;
+  EXPLAIN_UPSTREAM?: string;
+  EXPLAIN_MAX_BODY?: string;
+  EXPLAIN_MAX_TOKENS?: string;
+  EXPLAIN_REASONING_EFFORT?: string;
+  EXPLAIN_IP_DAILY_REQUESTS?: string;
+  EXPLAIN_IP_DAILY_TOKENS?: string;
+  EXPLAIN_DAILY_REQUESTS?: string;
+  EXPLAIN_DAILY_TOKENS?: string;
+  EXPLAIN_LIMITER?: RateLimit;
+  EXPLAIN_COUNTER?: DurableObjectNamespace;
 }
 
 const VERSION_RE = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -73,8 +91,27 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     stat(env, "api", req);
     return proxyWoogles(req, env, ctx, path.slice(5));
   }
+  if (path.startsWith("/explain/")) {
+    stat(env, "explain", req);
+    return explainRoute(req, env, ctx, path);
+  }
   if (req.method !== "GET" && req.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  if (path === "/__version/current") {
+    return new Response(await currentVersion(env), { headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  }
+  if (path === "/__version/next") {
+    const obj = await env.BUCKET.get("next");
+    return new Response(obj ? (await obj.text()).trim() : "", { headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  }
+  if (path === "/next" || path === "/next/") {
+    // Staging: the version R2's "next" names (a nightly build of upstream's
+    // master with our patches), before it is a release.
+    const obj = await env.BUCKET.get("next");
+    const v = obj ? (await obj.text()).trim() : "";
+    if (!VERSION_RE.test(v)) return notFound();
+    return appPage(env, ctx, url, v);
   }
   if (path === "/" || path === "/index.html") {
     stat(env, "app", req);

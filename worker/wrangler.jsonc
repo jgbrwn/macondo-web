@@ -8,8 +8,18 @@
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "macondo-web" }],
   "ratelimits": [
     { "name": "API_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
-    { "name": "FETCH_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+    { "name": "FETCH_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    // An explanation is a few requests in a row (a tool call each time).
+    { "name": "EXPLAIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }
   ],
-  "vars": { "CURRENT_VERSION": "v1.0.4", "DEFAULT_LEXICON": "NWL23" },
+  // The explainer's daily counts (all, and by address), in the object's SQLite.
+  "durable_objects": { "bindings": [{ "name": "EXPLAIN_COUNTER", "class_name": "ExplainCounter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ExplainCounter"] }],
+  // The site's explanations (src/explain.ts): the models Neuralwatt serves
+  // them with, the first the default; the key is the
+  // secret NEURALWATT_API_KEY (`wrangler secret put`, or .dev.vars locally),
+  // never a var. Optional limits: EXPLAIN_MAX_TOKENS, EXPLAIN_REASONING_EFFORT (low; "off" sends none), EXPLAIN_IP_DAILY_REQUESTS,
+  // EXPLAIN_IP_DAILY_TOKENS, EXPLAIN_DAILY_REQUESTS, EXPLAIN_DAILY_TOKENS.
+  "vars": { "CURRENT_VERSION": "v1.0.4", "DEFAULT_LEXICON": "NWL23", "EXPLAIN_MODELS": "nw-flash=Neuralwatt Flash,gemma-4-31b=Gemma 4 31B,deepseek-v4.1-flash=DeepSeek V4.1 Flash,mimo-v2.6-pro=MiMo V2.6 Pro" },
   "observability": { "enabled": true }
 }

@@ -1,0 +1,73 @@
+# Keeps the site on upstream Macondo. Hourly: a new release (or a change to
+# the pinned macondo-web code's patches) is prepared (the release's bundle,
+# checked, or built from source with patches/), uploaded to R2 as
+# v/<version>/, tested end to end on the live site at /v/<version>/web.html,
+# and only then made current (R2 "current"). Nightly: upstream's master, the
+# same way, becomes /next (staging). A failure leaves the site as it was and
+# opens an issue.
+name: upstream-deploy
+on:
+  schedule:
+    - cron: "37 * * * *"
+    - cron: "11 7 * * *"
+  workflow_dispatch:
+    inputs:
+      ref: { description: "Upstream ref (default: latest release; 'master' for staging)", required: false }
+concurrency: { group: upstream, cancel-in-progress: false }
+permissions: { contents: read, issues: write }
+env:
+  SITE: ${{ vars.SITE }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: true }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: Which ref
+        id: v
+        env: { GH_TOKEN: "${{ github.token }}", INPUT_REF: "${{ inputs.ref }}", SCHED: "${{ github.event.schedule }}" }
+        run: |
+          if [ -n "$INPUT_REF" ]; then ref=$INPUT_REF
+          elif [ "$SCHED" = "11 7 * * *" ]; then ref=master
+          else ref=$(gh api repos/domino14/macondo/releases/latest -q .tag_name); fi
+          case "$ref" in master|v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "odd ref $ref"; exit 1 ;; esac
+          slot=current; [ "$ref" = master ] && slot=next
+          # The version this ref would be (patches' hash included), to skip work already done.
+          hash=$(cat macondo-web/patches/*.patch 2>/dev/null | sha256sum | cut -c1-8)
+          live=$(curl -fsS "$SITE/__version/$slot" || true)
+          echo "ref=$ref slot=$slot live=$live hash=$hash"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"; echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          if [ "$ref" != master ] && { [ "$live" = "$ref" ] || [ "$live" = "$ref+web.$hash" ]; }; then echo "up to date"; else echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.v.outputs.go == '1'
+        with: { go-version: stable, cache: false }
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: steps.v.outputs.go == '1'
+        with: { version: 0.17.1 }
+      - name: Prepare and upload
+        id: p
+        if: steps.v.outputs.go == '1'
+        run: |
+          (cd macondo-web/worker && npm ci --silent)
+          version=$(sh macondo-web/scripts/prepare-version.sh "${{ steps.v.outputs.ref }}" | tail -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          WRANGLER="npx --prefix $PWD/macondo-web/worker wrangler" sh macondo-web/scripts/upload-version.sh "macondo-web/build/$version"
+      - name: End-to-end on the live site, before it's served
+        if: steps.v.outputs.go == '1'
+        working-directory: macondo-web/test
+        env: { BASE: "${{ env.SITE }}", APP_PATH: "/v/${{ steps.p.outputs.version }}/web.html" }
+        run: npm ci --silent && npx playwright install --with-deps chromium >/dev/null && npx playwright test
+      - name: Serve it
+        if: steps.v.outputs.go == '1'
+        run: |
+          echo "${{ steps.p.outputs.version }}" > slot.txt
+          npx --prefix macondo-web/worker wrangler r2 object put "macondo-web/${{ steps.v.outputs.slot }}" --file "$PWD/slot.txt" --content-type text/plain --remote
+      - name: Report a failure
+        if: failure()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh issue create --title "Upstream ${{ steps.v.outputs.ref }} didn't deploy" --body "See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
