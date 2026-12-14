@@ -72,11 +72,14 @@ test("CSW24 game", async ({ page }) => {
 
 test("a Woogles game by its id", async ({ page, request }) => {
   const r = await request.post("/api/game_service.GameMetadataService/GetRecentGames", {
-    data: { username: "HastyBot", numGames: 1, offset: 0 },
+    data: { username: "HastyBot", numGames: 20, offset: 0 },
     headers: { "Content-Type": "application/json" },
   });
   expect(r.ok()).toBe(true);
-  const id = (await r.json()).game_info?.[0]?.game_id;
+  // A finished game in a common lexicon (fetched quickly, and over).
+  const games: any[] = (await r.json()).game_info ?? [];
+  const g = games.find((g) => g.game_end_reason && g.game_end_reason !== "NONE" && /^(NWL|CSW)/.test(g.game_request?.lexicon ?? "")) ?? games[0];
+  const id = g?.game_id;
   expect(id).toBeTruthy();
   await open(page, (APP.includes("?") ? "&" : "?") + "game=woog:" + id);
   // The players' names (on a phone, in the Game tab).
