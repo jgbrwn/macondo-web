@@ -1,0 +1,55 @@
+From cf1137e14d5ece9c973fb29845ba0b091a3ee9c8 Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:44:08 +0000
+Subject: [PATCH 72/72] gui: Submit, Pin and Cancel on a phone
+
+The play bar (PlayCard) was in the desktop layouts only, so on a phone
+tiles placed by tapping a square and the rack, or a move picked from the
+list, had nothing to make the play with: no Enter key there. It's under
+the board now, when there's something to submit.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ gui/frontend/src/App.tsx             | 3 +++
+ gui/frontend/src/panels/PlayCard.tsx | 4 ++--
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/gui/frontend/src/App.tsx b/gui/frontend/src/App.tsx
+index 46339a98..6c94a787 100644
+--- a/gui/frontend/src/App.tsx
++++ b/gui/frontend/src/App.tsx
+@@ -814,6 +814,9 @@ function PhoneWorkbench({
+           </Text>
+         </Alert>
+       )}
++      {/* Submit, Pin and Cancel for tiles placed or a move picked: there's
++          no Enter on a phone. Nothing when there's neither. */}
++      {game && <PlayCard style={{ margin: "0 6px 6px", flexShrink: 0 }} />}
+       {game && (
+         <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+           <Tabs.List grow>
+diff --git a/gui/frontend/src/panels/PlayCard.tsx b/gui/frontend/src/panels/PlayCard.tsx
+index c1a47a33..8851a390 100644
+--- a/gui/frontend/src/panels/PlayCard.tsx
++++ b/gui/frontend/src/panels/PlayCard.tsx
+@@ -30,7 +30,7 @@ export function usePlacing() {
+   }, [game, pos, arrow, placed, scores]);
+ }
+ 
+-export function PlayCard() {
++export function PlayCard({ style }: { style?: React.CSSProperties } = {}) {
+   const game = useApp((s) => s.game);
+   const turn = useApp((s) => s.turn);
+   const arrow = useApp((s) => s.arrow);
+@@ -77,7 +77,7 @@ export function PlayCard() {
+   }
+   const canPlay = picked ? true : !!placing?.play;
+   return (
+-    <Paper {...guide("play-bar")} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
++    <Paper {...guide("play-bar")} style={style} withBorder px="sm" py={6} bg="var(--mantine-color-default-hover)">
+       <Group gap="xs" justify="space-between" wrap="wrap" style={{ rowGap: 6 }}>
+         <div style={{ flex: "1 1 160px", minWidth: 0 }}>{what}</div>
+         <Group gap={6} wrap="nowrap">
+-- 
+2.43.0
+

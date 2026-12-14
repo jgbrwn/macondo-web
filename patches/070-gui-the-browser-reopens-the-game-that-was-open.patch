@@ -1,0 +1,515 @@
+From c849ddb82d82a6f9dab753e51d08def95de6b403 Mon Sep 17 00:00:00 2001
+From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:29:36 +0000
+Subject: [PATCH 70/72] gui: the browser reopens the game that was open
+
+The board's game, with its variations, notes and racks, is kept in the
+page's IndexedDB (a second store of the library's database) a moment
+after each edit or turn, as a snapshot of the session (session.Snapshot:
+every line's record, the line shown, the challenge rule's guess). A page
+opened with no game or gcgUrl in its address reopens it, as the desktop
+app reopens, with no question asked; New game stays one click away. A
+snapshot over 8 MB isn't kept, and errors are logged, not shown.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .../domino14/macondo/gui/gameservice.ts       | 18 ++++
+ gui/frontend/src/store.ts                     | 15 +++
+ gui/frontend/src/web/board.ts                 | 61 ++++++++++++
+ gui/frontend/src/web/boot.ts                  |  6 ++
+ gui/frontend/src/web/library.ts               | 28 +++++-
+ gui/frontend/src/web/main.tsx                 |  7 +-
+ gui/snapshot.go                               | 66 +++++++++++++
+ gui/web/DESIGN.md                             |  1 -
+ gui/web/README.md                             |  2 +-
+ session/session_test.go                       | 26 +++++
+ session/snapshot.go                           | 99 +++++++++++++++++++
+ 11 files changed, 321 insertions(+), 8 deletions(-)
+ create mode 100644 gui/frontend/src/web/board.ts
+ create mode 100644 gui/snapshot.go
+ create mode 100644 session/snapshot.go
+
+diff --git a/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts b/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
+index 5da11ca7..95f9e385 100644
+--- a/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
++++ b/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
+@@ -658,6 +658,16 @@ export function Quit(): $CancellablePromise<void> {
+     return $Call.ByID(2594257312);
+ }
+ 
++/**
++ * Restore opens the game a Snapshot was made of, as it was: its lines, the
++ * one being looked at, whether it had unsaved changes.
++ */
++export function Restore(snap: string): $CancellablePromise<$models.GameView | null> {
++    return $Call.ByID(1432029103, snap).then(($result: any) => {
++        return $$createType7($result);
++    });
++}
++
+ /**
+  * RestartApp starts the installed app and quits this one.
+  */
+@@ -883,6 +893,14 @@ export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]>
+     });
+ }
+ 
++/**
++ * Snapshot is the open game, every line of it, as text to give Restore;
++ * "" if there is none.
++ */
++export function Snapshot(): $CancellablePromise<string> {
++    return $Call.ByID(3718789311);
++}
++
+ /**
+  * SpeedTest sims for five seconds on threads (0: every core) to see how
+  * fast the computer is; any search running stops first.
+diff --git a/gui/frontend/src/store.ts b/gui/frontend/src/store.ts
+index 36885848..97a393a0 100644
+--- a/gui/frontend/src/store.ts
++++ b/gui/frontend/src/store.ts
+@@ -176,6 +176,9 @@ export type State = {
+   // next (the Turn panel focuses its rack's input, then clears it).
+   focusRack: boolean;
+   rackFocused: () => void;
++  // restore reopens a game a snapshot was made of (the browser's reload),
++  // at a turn; false if it couldn't, or a game was opened meanwhile.
++  restore: (snapshot: string, turn: number) => Promise<boolean>;
+   openFile: () => Promise<void>;
+   setTurn: (turn: number) => void;
+   step: (delta: number) => void;
+@@ -580,6 +583,18 @@ export const useApp = create<State>((set, get) => ({
+     }
+   },
+ 
++  restore: async (snapshot, turn) => {
++    try {
++      const game = await GameService.Restore(snapshot);
++      if (!game || get().game) return false;
++      set({ game, turn: Math.max(0, Math.min(turn, game.positions.length - 1)), ...fresh, scoresKept: false, noteDraft: null, sim: null, endgame: null, peg: null, infer: null, inferOpen: false, inferError: null, explain: null, explainOpen: false, analysis: null, analysisOpen: false, pinned: {}, netValues: {} });
++      return true;
++    } catch (e) {
++      console.warn("the saved game can't be reopened", e);
++      return false;
++    }
++  },
++
+   openFile: async () => {
+     try {
+       const path = await GameService.OpenFile();
+diff --git a/gui/frontend/src/web/board.ts b/gui/frontend/src/web/board.ts
+new file mode 100644
+index 00000000..530a6e3e
+--- /dev/null
++++ b/gui/frontend/src/web/board.ts
+@@ -0,0 +1,61 @@
++// The game open on the board survives a reload: its snapshot (every line,
++// notes, racks) goes to IndexedDB a moment after each edit, and a page
++// opened with no game of its own in the address reopens it, as the
++// desktop app does. Failures are logged, never shown: the board works
++// without it.
++
++import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
++import { useApp } from "../store";
++import { board } from "./library";
++
++// What a snapshot may weigh (characters): past this, the board keeps the
++// last it could, not a game too big for the browser's quota.
++const maxSize = 8 << 20;
++const delay = 1000;
++
++/** Reopens the kept game, if there is one and the board has none yet. */
++export async function restoreBoard(): Promise<void> {
++  try {
++    const r = await board.get();
++    if (r?.snapshot && !useApp.getState().game) await useApp.getState().restore(r.snapshot, r.turn);
++  } catch (e) {
++    console.warn("the kept game can't be read", e);
++  }
++}
++
++/** Keeps the game open on the board from now on. */
++export function keepBoard(): void {
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  let kept = "";
++  const save = async () => {
++    clearTimeout(timer);
++    timer = undefined;
++    const { game, turn } = useApp.getState();
++    if (!game) return;
++    try {
++      const snapshot = await GameService.Snapshot();
++      if (!snapshot || snapshot.length > maxSize) {
++        if (snapshot) console.warn("the game is too big to keep for a reload");
++        return;
++      }
++      const key = turn + ":" + snapshot;
++      if (key === kept) return;
++      await board.put({ snapshot, turn, savedAt: Date.now() });
++      kept = key;
++    } catch (e) {
++      console.warn("the game can't be kept for a reload", e);
++    }
++  };
++  useApp.subscribe((s, prev) => {
++    if (s.game === prev.game && s.turn === prev.turn) return;
++    clearTimeout(timer);
++    timer = setTimeout(save, delay);
++  });
++  // A page going away (or to the background on a phone) saves at once.
++  document.addEventListener("visibilitychange", () => {
++    if (document.visibilityState === "hidden" && timer) save();
++  });
++  window.addEventListener("pagehide", () => {
++    if (timer) save();
++  });
++}
+diff --git a/gui/frontend/src/web/boot.ts b/gui/frontend/src/web/boot.ts
+index 6ddc3074..acff7270 100644
+--- a/gui/frontend/src/web/boot.ts
++++ b/gui/frontend/src/web/boot.ts
+@@ -95,6 +95,12 @@ export function initialTurn(): number | null {
+   return t !== undefined && t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
+ }
+ 
++/** Whether the page names a game to open (game=, gcgUrl=): then none is reopened from the last visit. */
++export function hasInitialGame(): boolean {
++  const c = config();
++  return !!(c.game || c.gcgUrl);
++}
++
+ export async function boot(progress: BootProgress): Promise<void> {
+   if (!canRunEngine()) {
+     throw new Error(
+diff --git a/gui/frontend/src/web/library.ts b/gui/frontend/src/web/library.ts
+index 1cfaecb6..38a735ba 100644
+--- a/gui/frontend/src/web/library.ts
++++ b/gui/frontend/src/web/library.ts
+@@ -1,17 +1,23 @@
+ // The library's analyses in IndexedDB, for gameanalysis/store_js.go: one
+ // record per game, keyed by its name, each a JSON string (the analysis and
+ // the game kept with it). Go keeps them in memory too, and writes through.
++// And the game open on the board (web/board.ts), one record of its own.
+ 
+ const DB = "macondo";
+ const STORE = "analyses";
++const BOARD = "board";
+ 
+ let opened: Promise<IDBDatabase> | null = null;
+ 
+ function open(): Promise<IDBDatabase> {
+   opened ??= new Promise((resolve, reject) => {
+     if (typeof indexedDB === "undefined") return reject(new Error("this browser has no IndexedDB"));
+-    const req = indexedDB.open(DB, 1);
+-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
++    const req = indexedDB.open(DB, 2);
++    req.onupgradeneeded = () => {
++      for (const name of [STORE, BOARD]) {
++        if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
++      }
++    };
+     req.onsuccess = () => resolve(req.result);
+     req.onerror = () => reject(req.error);
+     req.onblocked = () => reject(new Error("the library is open in an older version of this page"));
+@@ -21,12 +27,12 @@ function open(): Promise<IDBDatabase> {
+   return opened;
+ }
+ 
+-function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
++function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
+   return open().then(
+     (db) =>
+       new Promise<T>((resolve, reject) => {
+-        const tx = db.transaction(STORE, mode);
+-        const req = f(tx.objectStore(STORE));
++        const tx = db.transaction(store, mode);
++        const req = f(tx.objectStore(store));
+         tx.oncomplete = () => resolve(req.result);
+         tx.onerror = tx.onabort = () => reject(tx.error ?? req.error);
+       }),
+@@ -73,3 +79,15 @@ export function libraryHost() {
+     },
+   };
+ }
++
++// The open game's record: the app's snapshot of it (GameService.Snapshot)
++// and the turn shown.
++export type BoardRecord = { snapshot: string; turn: number; savedAt: number };
++
++const BOARD_KEY = "current";
++
++export const board = {
++  get: () => run("readonly", (s) => s.get(BOARD_KEY) as IDBRequest<BoardRecord | undefined>, BOARD),
++  put: (r: BoardRecord) => run("readwrite", (s) => s.put(r, BOARD_KEY), BOARD).then(() => {}),
++  clear: () => run("readwrite", (s) => s.delete(BOARD_KEY), BOARD).then(() => {}),
++};
+diff --git a/gui/frontend/src/web/main.tsx b/gui/frontend/src/web/main.tsx
+index 013c0d16..7291c61a 100644
+--- a/gui/frontend/src/web/main.tsx
++++ b/gui/frontend/src/web/main.tsx
+@@ -1,12 +1,17 @@
+ // The analysis board's entry (web.html): boot the engine and the app's Go
+ // side, then the app's own entry.
+-import { boot, initialTurn } from "./boot";
++import { boot, hasInitialGame, initialTurn } from "./boot";
+ 
+ const step = document.getElementById("boot-step")!;
+ boot((what) => (step.textContent = what + "…"))
+   .then(async () => {
+     document.getElementById("boot")!.remove();
+     await import("../main");
++    // The game left open at the last visit comes back, unless the address
++    // names one; what is open from now on is kept.
++    const { restoreBoard, keepBoard } = await import("./board");
++    if (!hasInitialGame()) await restoreBoard();
++    keepBoard();
+     // turn=: once the game is in, show that turn.
+     const turn = initialTurn();
+     if (turn !== null) {
+diff --git a/gui/snapshot.go b/gui/snapshot.go
+new file mode 100644
+index 00000000..515065c8
+--- /dev/null
++++ b/gui/snapshot.go
+@@ -0,0 +1,66 @@
++package main
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++
++	"github.com/domino14/macondo/session"
++)
++
++// snapshot is the open game as the app keeps it to reopen (a page's
++// IndexedDB: web/library.ts): the session's (session.Snapshot), and what
++// the app knows of it besides.
++type snapshot struct {
++	Session        json.RawMessage `json:"session"`
++	Source         string          `json:"source"`
++	Loaded         string          `json:"loaded"`
++	LexiconDefault bool            `json:"lexiconDefault"`
++	// Unsaved is whether it had changes not saved as a GCG.
++	Unsaved bool `json:"unsaved"`
++}
++
++// Snapshot is the open game, every line of it, as text to give Restore;
++// "" if there is none.
++func (s *GameService) Snapshot() (string, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.game == nil {
++		return "", nil
++	}
++	b, err := s.game.Snapshot()
++	if err != nil {
++		return "", err
++	}
++	out, err := json.Marshal(snapshot{b, s.source, s.loaded, s.lexiconDefault, savedKey(s.game) != s.saved})
++	return string(out), err
++}
++
++// Restore opens the game a Snapshot was made of, as it was: its lines, the
++// one being looked at, whether it had unsaved changes.
++func (s *GameService) Restore(snap string) (*GameView, error) {
++	var sn snapshot
++	if err := json.Unmarshal([]byte(snap), &sn); err != nil {
++		return nil, fmt.Errorf("the saved game: %w", err)
++	}
++	if len(sn.Session) == 0 {
++		return nil, errors.New("the saved game is empty")
++	}
++	sess, err := session.Restore(s.cfg, sn.Session)
++	if err != nil {
++		return nil, err
++	}
++	s.StopSim()
++	s.StopEndgame()
++	s.StopPeg()
++	s.StopExplain()
++	s.StopAnalysis()
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.game, s.source, s.loaded, s.lexiconDefault = sess, sn.Source, sn.Loaded, sn.LexiconDefault
++	s.saved = savedKey(sess)
++	if sn.Unsaved {
++		s.saved = ""
++	}
++	return s.view()
++}
+diff --git a/gui/web/DESIGN.md b/gui/web/DESIGN.md
+index 61ed00ec..8df324ef 100644
+--- a/gui/web/DESIGN.md
++++ b/gui/web/DESIGN.md
+@@ -116,7 +116,6 @@ board doesn't annotate Woogles games in place. Instead:
+ 
+ - A single-threaded build (no shared memory) for pages that can't be
+   isolated and for browsers whose shared memory is broken.
+-- Keep the board's lines in IndexedDB, so a reload keeps them.
+ - Follow and publish (above).
+ - `credentialless` where the browser has it, so the board can show
+   avatars and other cross-origin images.
+diff --git a/gui/web/README.md b/gui/web/README.md
+index 533c6811..9b018b4c 100644
+--- a/gui/web/README.md
++++ b/gui/web/README.md
+@@ -38,7 +38,7 @@ built this way, and what Woogles does with it: `DESIGN.md`.
+   `/downloads` is handed to the user as a download (Save as GCG, PNGs,
+   pre-endgame exports), a file the user picks goes under `/uploads`. The library's analyses (each with a copy of
+   its game) are records of the page's IndexedDB (`web/library.ts`,
+-  `gameanalysis/store_js.go`), so they last across reloads; batches take
++  `gameanalysis/store_js.go`), so they last across reloads, and so does the game open on the board, with its variations and notes (`web/board.ts`: a snapshot of it, after each edit; a page with no `game` or `gcgUrl` in its address reopens it); batches take
+   files picked and addresses, not folders. The
+   engine reads the same data folder itself, by synchronous requests from
+   its workers.
+diff --git a/session/session_test.go b/session/session_test.go
+index 1593835b..11c66c38 100644
+--- a/session/session_test.go
++++ b/session/session_test.go
+@@ -10,6 +10,7 @@ import (
+ 	"testing"
+ 
+ 	"github.com/matryer/is"
++	"google.golang.org/protobuf/proto"
+ 
+ 	"github.com/domino14/macondo/config"
+ 	"github.com/domino14/macondo/gamesource"
+@@ -890,3 +891,28 @@ func TestDownloadedWooglesRule(t *testing.T) {
+ 	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // NWL's usual
+ 	is.True(s.RuleGuessed())
+ }
++
++// A snapshot keeps every line, the current one, and the notes and racks.
++func TestSnapshot(t *testing.T) {
++	is := is.New(t)
++	s := load(t)
++	n := s.Turns()
++	is.NoErr(s.Play(0, "", "8g", "WIND"))
++	is.NoErr(s.SetNote(0, "a try"))
++	b, err := s.Snapshot()
++	is.NoErr(err)
++	r, err := Restore(config.DefaultConfig(), b)
++	is.NoErr(err)
++	is.Equal(len(r.Lines()), 2)
++	is.Equal(r.Line().ID, 1)
++	is.Equal(r.Turns(), 1)
++	is.Equal(len(r.Lines()[0].History().Events), n)
++	is.True(proto.Equal(r.History(), s.History()))
++	is.Equal(r.Rules().LetterDistribution().Name, s.Rules().LetterDistribution().Name)
++	// The next variation doesn't take a taken ID.
++	is.NoErr(r.Switch(0))
++	is.NoErr(r.Play(0, "", "8h", "WINDY"))
++	is.Equal(len(r.Lines()), 3)
++	_, err = Restore(config.DefaultConfig(), []byte(`{"version":9}`))
++	is.True(err != nil)
++}
+diff --git a/session/snapshot.go b/session/snapshot.go
+new file mode 100644
+index 00000000..3c4a9c73
+--- /dev/null
++++ b/session/snapshot.go
+@@ -0,0 +1,99 @@
++package session
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++
++	"google.golang.org/protobuf/proto"
++
++	"github.com/domino14/macondo/config"
++	"github.com/domino14/macondo/gamesource"
++	pb "github.com/domino14/macondo/gen/api/proto/macondo"
++)
++
++// snapshotVersion is the form Snapshot writes.
++const snapshotVersion = 1
++
++type snapshot struct {
++	Version int            `json:"version"`
++	Lines   []snapshotLine `json:"lines"`
++	// Cur is the current line's ID.
++	Cur     int  `json:"cur"`
++	NextID  int  `json:"nextID"`
++	Guessed bool `json:"guessed,omitempty"`
++}
++
++type snapshotLine struct {
++	ID int `json:"id"`
++	// History is the line's record, as the protocol buffer's bytes.
++	History []byte `json:"history"`
++}
++
++// Snapshot is the session as bytes to keep and Restore: every line's whole
++// record (moves, racks, notes), the line being looked at, and whether the
++// challenge rule was guessed. Unlike a GCG, it holds the variations.
++func (s *Session) Snapshot() ([]byte, error) {
++	sn := snapshot{Version: snapshotVersion, Cur: s.lines.cur.ID, NextID: s.lines.nextID, Guessed: s.guessed}
++	opts := proto.MarshalOptions{Deterministic: true}
++	for _, l := range s.lines.lines {
++		b, err := opts.Marshal(l.history)
++		if err != nil {
++			return nil, err
++		}
++		sn.Lines = append(sn.Lines, snapshotLine{ID: l.ID, History: b})
++	}
++	return json.Marshal(sn)
++}
++
++// Restore is the session a Snapshot was made of. A record that no longer
++// replays (a lexicon it names is gone, say) is an error.
++func Restore(cfg *config.Config, data []byte) (*Session, error) {
++	var sn snapshot
++	if err := json.Unmarshal(data, &sn); err != nil {
++		return nil, fmt.Errorf("the saved game: %w", err)
++	}
++	if sn.Version != snapshotVersion || len(sn.Lines) == 0 {
++		return nil, errors.New("the saved game is in a form this version doesn't read")
++	}
++	ls := &Lines{nextID: sn.NextID}
++	for _, l := range sn.Lines {
++		h := &pb.GameHistory{}
++		if err := proto.Unmarshal(l.History, h); err != nil {
++			return nil, fmt.Errorf("the saved game: %w", err)
++		}
++		line := &Line{ID: l.ID, history: h}
++		ls.lines = append(ls.lines, line)
++		if l.ID == sn.Cur {
++			ls.cur = line
++		}
++		ls.nextID = max(ls.nextID, l.ID+1)
++	}
++	if ls.cur == nil {
++		return nil, errors.New("the saved game has no current line")
++	}
++	main := ls.lines[0].history
++	var s *Session
++	if main.StartingCgp != "" {
++		// A game from a position: its moves go on from there.
++		c, err := FromCGP(cfg, main.StartingCgp)
++		if err != nil {
++			return nil, err
++		}
++		s = c
++	} else {
++		g, err := gamesource.Game(cfg, main)
++		if err != nil {
++			return nil, err
++		}
++		s = newSession(g.Rules(), main)
++	}
++	s.lines = ls
++	s.guessed = sn.Guessed
++	for _, l := range ls.lines {
++		if _, err := s.LineAt(l, len(l.history.Events)); err != nil {
++			return nil, fmt.Errorf("the saved game doesn't replay: %w", err)
++		}
++	}
++	return s, nil
++}
+-- 
+2.43.0
+
