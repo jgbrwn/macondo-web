@@ -1,0 +1,97 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// APP_PATH: the page to test (default the site's /; a version's
+// /v/<tag>/web.html before it is made current).
+const APP = process.env.APP_PATH || "/";
+
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy|Refused to|CORS|Cross-Origin/i.test(m.text())) errors.push(m.text());
+  });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  return errors;
+}
+
+async function open(page: Page, query = "") {
+  await page.goto(APP + query);
+  await expect(page.locator("#boot")).toBeHidden({ timeout: 90_000 });
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+}
+
+async function newGame(page: Page, lexicon?: string) {
+  await page.getByRole("button", { name: "New game" }).first().click();
+  const dialog = page.getByRole("dialog");
+  if (lexicon) {
+    await dialog.getByLabel("Lexicon").click();
+    await page.getByRole("option", { name: new RegExp("^" + lexicon) }).click();
+  }
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test("smoke: boots isolated, new game, moves", async ({ page }) => {
+  const errors = watchErrors(page);
+  await open(page);
+  await newGame(page);
+  await page.getByRole("button", { name: "Generate moves" }).click();
+  await expect(page.getByText(/Leave/).first()).toBeVisible();
+  await expect(page.locator("table tbody tr").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("sim runs and stops", async ({ page }) => {
+  await open(page);
+  await newGame(page);
+  await page.getByRole("button", { name: "Simulate" }).click();
+  await expect(page.getByText(/rollouts/).first()).toBeVisible();
+  await expect(page.getByText("Win %").first()).toBeVisible();
+});
+
+test("CSW24 game", async ({ page }) => {
+  await open(page);
+  await newGame(page, "CSW24");
+  await expect(page.getByText("CSW24").first()).toBeVisible();
+  await page.getByRole("button", { name: "Generate moves" }).click();
+  await expect(page.locator("table tbody tr").first()).toBeVisible();
+});
+
+test("a Woogles game by its id", async ({ page, request }) => {
+  const r = await request.post("/api/game_service.GameMetadataService/GetRecentGames", {
+    data: { username: "HastyBot", numGames: 1, offset: 0 },
+    headers: { "Content-Type": "application/json" },
+  });
+  expect(r.ok()).toBe(true);
+  const id = (await r.json()).game_info?.[0]?.game_id;
+  expect(id).toBeTruthy();
+  await open(page, (APP.includes("?") ? "&" : "?") + "game=woog:" + id);
+  await expect(page.getByText("HastyBot").first()).toBeVisible();
+});
+
+test("phone layout doesn't scroll sideways", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone");
+  await open(page);
+  await newGame(page);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("API relays only what it should", async ({ request }) => {
+  expect((await request.get("/api/game_service.GameMetadataService/GetGCG")).status()).toBe(405);
+  const bad = await request.post("/api/analysis_service.AnalysisQueueService/ClaimJob", { data: {}, headers: { "Content-Type": "application/json" } });
+  expect(bad.status()).toBe(404);
+  const cross = await request.post("/api/user_service.AutocompleteService/GetCompletion", {
+    data: { prefix: "has" },
+    headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+  });
+  expect(cross.status()).toBe(403);
+});
+
+test("headers", async ({ request }) => {
+  const r = await request.get("/");
+  const h = r.headers();
+  expect(h["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(h["cross-origin-embedder-policy"]).toBe("require-corp");
+  expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(h["strict-transport-security"]).toBeTruthy();
+});

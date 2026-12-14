@@ -23,6 +23,7 @@ export interface Env {
   FETCH_LIMITER?: RateLimit;
   STATS?: AnalyticsEngineDataset;
   CURRENT_VERSION: string;
+  PIN_VERSION?: string;
   DEFAULT_LEXICON?: string;
   WOOGLES_ORIGIN?: string;
 }
@@ -184,9 +185,29 @@ async function dataManifest(env: Env, ctx: ExecutionContext, version: string): P
   return json(m, "public, max-age=300");
 }
 
+// The version the site serves: PIN_VERSION (a staging site's), else R2's
+// "current" (written when a version passes its checks: upgrades and
+// rollbacks without a deploy), else CURRENT_VERSION.
+let currentMemo: { at: number; v: string } | null = null;
+export async function currentVersion(env: Env): Promise<string> {
+  if (env.PIN_VERSION) return env.PIN_VERSION;
+  if (currentMemo && Date.now() - currentMemo.at < 30_000) return currentMemo.v;
+  let v = env.CURRENT_VERSION;
+  try {
+    const obj = await env.BUCKET.get("current");
+    const t = obj ? (await obj.text()).trim() : "";
+    if (VERSION_RE.test(t)) v = t;
+  } catch {
+    // R2 unreachable: the deployed default.
+  }
+  currentMemo = { at: Date.now(), v };
+  return v;
+}
+
 // The app: the version's web.html, its relative URLs pointing into the
 // version's folder, with the site's manifest and our page script.
-async function appPage(env: Env, ctx: ExecutionContext, url: URL, version = env.CURRENT_VERSION): Promise<Response> {
+async function appPage(env: Env, ctx: ExecutionContext, url: URL, pinned?: string): Promise<Response> {
+  const version = pinned ?? (await currentVersion(env));
   if (!VERSION_RE.test(version)) return notFound();
   const obj = await env.BUCKET.get(`v/${version}/web.html`);
   if (!obj) return new Response("This version isn't here.", { status: 404 });

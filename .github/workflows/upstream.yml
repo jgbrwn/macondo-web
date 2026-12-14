@@ -1,0 +1,35 @@
+# Watches upstream Macondo's releases: a new one gets a pull request that
+# pins it (upstream.lock), after its bundle checks out against the
+# release's SHA-256 and loads. Installs deploy from the pin.
+name: upstream
+on:
+  schedule: [{ cron: "17 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: write, pull-requests: write }
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Latest release
+        id: latest
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=$(gh api repos/domino14/macondo/releases/latest -q .tag_name)
+          pinned=$(sed -n 's/^tag=//p' upstream.lock)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ "$tag" != "$pinned" ] && gh api "repos/domino14/macondo/releases/tags/$tag" -q '.assets[].name' | grep -qx "analysis-board-$tag.tar.gz" && echo "new=1" >> "$GITHUB_OUTPUT" || true
+      - name: Check and pin
+        if: steps.latest.outputs.new == '1'
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ steps.latest.outputs.tag }}" }
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "odd tag"; exit 1 ;; esac
+          out=$(sh scripts/fetch-upstream.sh --new "$TAG")
+          sum=$(echo "$out" | awk '{print $2}')
+          branch="upstream-$TAG"
+          git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null && exit 0
+          sed -i "s/^tag=.*/tag=$TAG/; s/^sha256=.*/sha256=$sum/" upstream.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch" && git commit -qam "Upstream Macondo $TAG" && git push -q origin "$branch"
+          gh pr create --title "Upstream Macondo $TAG" --body "Release notes: https://github.com/domino14/macondo/releases/tag/$TAG (bundle SHA-256 $sum, checked against the release)." --base main --head "$branch"

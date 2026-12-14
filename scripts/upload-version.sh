@@ -13,5 +13,5 @@ find . -type f ! -name 'site.json' | sed 's|^\./||' | sort | while IFS= read -r 
   case "$f" in *.wasm) ct=application/wasm ;; *.js) ct="text/javascript; charset=utf-8" ;; *.css) ct="text/css; charset=utf-8" ;;
     *.html) ct="text/html; charset=utf-8" ;; *.json) ct=application/json ;; *.woff2) ct=font/woff2 ;; *.woff) ct=font/woff ;; *) ct=application/octet-stream ;; esac
   echo "v/$tag/$f"
-  $wr r2 object put "$bucket/v/$tag/$f" --file "$f" --content-type "$ct" --remote >/dev/null
+  $wr r2 object put "$bucket/v/$tag/$f" --file "$PWD/$f" --content-type "$ct" --remote >/dev/null || { echo "upload failed: $f" >&2; exit 1; }
 done
