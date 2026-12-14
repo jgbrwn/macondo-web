@@ -34,8 +34,9 @@ Beyond upstream's browser build, this site adds (as `patches/`, each offered ups
 - **The AI explainer**: why the sim's pick is best, in words. Free on this site (a few explanations a day each,
   DeepSeek V4.1 Flash by default, or Gemma or MiMo), or with your own key for OpenAI, OpenRouter, DeepSeek, Gemini
   or Anthropic (kept in your browser, passed through this site to the provider, never stored).
-- **Phones**: plays can be submitted by tapping, Analyze game in the menu, the lexicon list fixed, the last-used
-  lexicon remembered.
+- **Phones**: plays made and submitted by tapping, tiles to exchange tapped on the rack, touch wording and a
+  "No letter" blank button, a bigger board, move and sim tables that fit the width, Analyze game in the menu, the
+  lexicon list fixed, the last-used lexicon remembered.
 
 Not yet in the browser: value nets (design in [docs/VALUE-NETS.md](docs/VALUE-NETS.md)) and volunteering for
 Woogles' analysis queue.
