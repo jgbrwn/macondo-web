@@ -6,6 +6,7 @@
 set -eu
 dir=${1:?usage: upload-version.sh <build/tag>}
 tag=$(basename "$dir")
+echo "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+' && [ -f "$dir/web.html" ] || { echo "not an app version: $dir" >&2; exit 1; }
 bucket=${BUCKET:-macondo-web}
 wr=${WRANGLER:-npx wrangler}
 cd "$dir"

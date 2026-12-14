@@ -56,6 +56,7 @@ jobs:
         run: |
           (cd macondo-web/worker && npm ci --silent)
           version=$(sh macondo-web/scripts/prepare-version.sh "${{ steps.v.outputs.ref }}" | tail -1)
+          [ -n "$version" ] || { echo "no version prepared"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           WRANGLER="npx --prefix $PWD/macondo-web/worker wrangler" sh macondo-web/scripts/upload-version.sh "macondo-web/build/$version"
       - name: End-to-end on the live site, before it's served

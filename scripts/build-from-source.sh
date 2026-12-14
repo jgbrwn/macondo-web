@@ -34,7 +34,9 @@ fi
 (cd "$src/gui/frontend" && npm ci --silent)
 (cd "$src" && sh gui/web/build.sh)
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
-(cd "$src" && sh gui/web/bundle.sh "$version" "$stage" >/dev/null)
+# Releases before upstream's bundle.sh (v1.0.4 and older): our copy of it.
+bundle=gui/web/bundle.sh; [ -f "$src/$bundle" ] || { cp "$here/scripts/upstream-bundle.sh" "$src/gui/web/bundle.sh"; }
+(cd "$src" && sh "$bundle" "$version" "$stage" >/dev/null)
 out="$here/build/$version"; rm -rf "$out"; mkdir -p "$out"
 tar -xzf "$stage/analysis-board-$version.tar.gz" -C "$out"
 echo "$version" > "$here/build/LAST_VERSION"

@@ -12,6 +12,7 @@ if [ -z "$(ls patches/*.patch 2>/dev/null)" ] && echo "$ref" | grep -qE '^v[0-9]
   sh scripts/fetch-upstream.sh --new "$ref" >&2
   echo "$ref"
 else
+  rm -f build/LAST_VERSION
   sh scripts/build-from-source.sh "$ref" >&2
   cat build/LAST_VERSION
 fi
