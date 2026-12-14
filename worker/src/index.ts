@@ -224,7 +224,9 @@ async function appPage(env: Env, ctx: ExecutionContext, url: URL, pinned?: strin
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-cache",
+      // no-transform: no edge rewriting (e.g. an analytics beacon, which the CSP
+      // and COEP would block anyway).
+      "Cache-Control": "no-cache, no-transform",
       "X-Macondo-Version": version,
     },
   });

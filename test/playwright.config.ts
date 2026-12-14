@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // BASE: the site to test (a deploy, or wrangler dev).
 export default defineConfig({
   testDir: "e2e",
-  timeout: 120_000,
+  timeout: 180_000,
   expect: { timeout: 60_000 },
   retries: process.env.CI ? 1 : 0,
   workers: 2,

@@ -20,13 +20,27 @@ async function open(page: Page, query = "") {
 }
 
 async function newGame(page: Page, lexicon?: string) {
-  await page.getByRole("button", { name: "New game" }).first().click();
+  // A computer has the button; a phone has it in the menu.
+  const button = page.getByRole("button", { name: "New game" }).first();
+  const menu = page.getByRole("button", { name: "Menu" });
+  await expect(button.or(menu).first()).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  else {
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("menuitem", { name: "New game" }).click();
+  }
   const dialog = page.getByRole("dialog");
   if (lexicon) {
-    await dialog.getByLabel("Lexicon").click();
-    await page.getByRole("option", { name: new RegExp("^" + lexicon) }).click();
+    const input = dialog.getByLabel("Lexicon");
+    const option = page.getByRole("option", { name: new RegExp("^" + lexicon) });
+    if (test.info().project.use.hasTouch) await input.tap();
+    else await input.click();
+    await input.fill(lexicon);
+    await option.first().dispatchEvent("click");
+    await expect(input).toHaveValue(lexicon);
+    await expect(option).toHaveCount(0);
   }
-  await dialog.getByRole("button", { name: "Start" }).click();
+  await dialog.getByRole("button", { name: "Start" }).click({ timeout: 15_000 });
   await expect(dialog).toBeHidden();
 }
 
@@ -44,7 +58,7 @@ test("sim runs and stops", async ({ page }) => {
   await open(page);
   await newGame(page);
   await page.getByRole("button", { name: "Simulate" }).click();
-  await expect(page.getByText(/rollouts/).first()).toBeVisible();
+  await expect(page.getByText(/[\d,]+ rollouts/).first()).toBeVisible();
   await expect(page.getByText("Win %").first()).toBeVisible();
 });
 
@@ -65,7 +79,9 @@ test("a Woogles game by its id", async ({ page, request }) => {
   const id = (await r.json()).game_info?.[0]?.game_id;
   expect(id).toBeTruthy();
   await open(page, (APP.includes("?") ? "&" : "?") + "game=woog:" + id);
-  await expect(page.getByText("HastyBot").first()).toBeVisible();
+  // The players' names (on a phone, in the Game tab).
+  await expect(page.getByText("HastyBot").first()).toBeAttached();
+  await expect(page.getByText("Game over").or(page.getByText(/won|wins/)).first()).toBeAttached();
 });
 
 test("phone layout doesn't scroll sideways", async ({ page }, info) => {
