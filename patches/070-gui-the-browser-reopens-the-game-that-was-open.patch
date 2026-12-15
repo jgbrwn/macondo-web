@@ -1,7 +1,7 @@
-From c849ddb82d82a6f9dab753e51d08def95de6b403 Mon Sep 17 00:00:00 2001
+From a84e2c47b27ebf6ef3805de254c65c02b4774183 Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 19:29:36 +0000
-Subject: [PATCH 70/72] gui: the browser reopens the game that was open
+Subject: [PATCH 3/5] gui: the browser reopens the game that was open
 
 The board's game, with its variations, notes and racks, is kept in the
 page's IndexedDB (a second store of the library's database) a moment
@@ -18,23 +18,23 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  gui/frontend/src/web/board.ts                 | 61 ++++++++++++
  gui/frontend/src/web/boot.ts                  |  6 ++
  gui/frontend/src/web/library.ts               | 28 +++++-
- gui/frontend/src/web/main.tsx                 |  7 +-
+ gui/frontend/src/web/main.tsx                 | 11 ++-
  gui/snapshot.go                               | 66 +++++++++++++
  gui/web/DESIGN.md                             |  1 -
  gui/web/README.md                             |  2 +-
  session/session_test.go                       | 26 +++++
  session/snapshot.go                           | 99 +++++++++++++++++++
- 11 files changed, 321 insertions(+), 8 deletions(-)
+ 11 files changed, 325 insertions(+), 8 deletions(-)
  create mode 100644 gui/frontend/src/web/board.ts
  create mode 100644 gui/snapshot.go
  create mode 100644 session/snapshot.go
 
 diff --git a/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts b/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
-index 5da11ca7..95f9e385 100644
+index dd238cff..80f378ee 100644
 --- a/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
 +++ b/gui/frontend/bindings/github.com/domino14/macondo/gui/gameservice.ts
-@@ -658,6 +658,16 @@ export function Quit(): $CancellablePromise<void> {
-     return $Call.ByID(2594257312);
+@@ -666,6 +666,16 @@ export function RackCuts(turn: number, player: number, rack: string): $Cancellab
+     return $Call.ByID(2789549049, turn, player, rack);
  }
  
 +/**
@@ -50,7 +50,7 @@ index 5da11ca7..95f9e385 100644
  /**
   * RestartApp starts the installed app and quits this one.
   */
-@@ -883,6 +893,14 @@ export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]>
+@@ -892,6 +902,14 @@ export function SimTiles(): $CancellablePromise<[$models.TileChance[], number]>
      });
  }
  
@@ -66,20 +66,20 @@ index 5da11ca7..95f9e385 100644
   * SpeedTest sims for five seconds on threads (0: every core) to see how
   * fast the computer is; any search running stops first.
 diff --git a/gui/frontend/src/store.ts b/gui/frontend/src/store.ts
-index 36885848..97a393a0 100644
+index 75197810..09f3dc85 100644
 --- a/gui/frontend/src/store.ts
 +++ b/gui/frontend/src/store.ts
-@@ -176,6 +176,9 @@ export type State = {
-   // next (the Turn panel focuses its rack's input, then clears it).
-   focusRack: boolean;
-   rackFocused: () => void;
+@@ -185,6 +185,9 @@ export type State = {
+   // install notice (UpdateNotice), closed or not shown.
+   installAsked: number;
+   askInstall: () => void;
 +  // restore reopens a game a snapshot was made of (the browser's reload),
 +  // at a turn; false if it couldn't, or a game was opened meanwhile.
 +  restore: (snapshot: string, turn: number) => Promise<boolean>;
    openFile: () => Promise<void>;
    setTurn: (turn: number) => void;
    step: (delta: number) => void;
-@@ -580,6 +583,18 @@ export const useApp = create<State>((set, get) => ({
+@@ -643,6 +646,18 @@ export const useApp = create<State>((set, get) => ({
      }
    },
  
@@ -166,10 +166,10 @@ index 00000000..530a6e3e
 +  });
 +}
 diff --git a/gui/frontend/src/web/boot.ts b/gui/frontend/src/web/boot.ts
-index 6ddc3074..acff7270 100644
+index 25ccc89f..2d5cb366 100644
 --- a/gui/frontend/src/web/boot.ts
 +++ b/gui/frontend/src/web/boot.ts
-@@ -95,6 +95,12 @@ export function initialTurn(): number | null {
+@@ -99,6 +99,12 @@ export function initialTurn(): number | null {
    return t !== undefined && t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
  }
  
@@ -245,10 +245,10 @@ index 1cfaecb6..38a735ba 100644
 +  clear: () => run("readwrite", (s) => s.delete(BOARD_KEY), BOARD).then(() => {}),
 +};
 diff --git a/gui/frontend/src/web/main.tsx b/gui/frontend/src/web/main.tsx
-index 013c0d16..7291c61a 100644
+index cb2bf088..e905dc50 100644
 --- a/gui/frontend/src/web/main.tsx
 +++ b/gui/frontend/src/web/main.tsx
-@@ -1,12 +1,17 @@
+@@ -1,10 +1,19 @@
  // The analysis board's entry (web.html): boot the engine and the app's Go
  // side, then the app's own entry.
 -import { boot, initialTurn } from "./boot";
@@ -257,16 +257,18 @@ index 013c0d16..7291c61a 100644
  const step = document.getElementById("boot-step")!;
  boot((what) => (step.textContent = what + "…"))
    .then(async () => {
-     document.getElementById("boot")!.remove();
-     await import("../main");
 +    // The game left open at the last visit comes back, unless the address
-+    // names one; what is open from now on is kept.
++    // names one, before the app shows (its lexicon may take a while); what
++    // is open from now on is kept.
 +    const { restoreBoard, keepBoard } = await import("./board");
-+    if (!hasInitialGame()) await restoreBoard();
++    if (!hasInitialGame()) {
++      step.textContent = "Reopening the last game…";
++      await restoreBoard();
++    }
 +    keepBoard();
-     // turn=: once the game is in, show that turn.
-     const turn = initialTurn();
-     if (turn !== null) {
+     document.getElementById("boot")!.remove();
+     // turn=: the app shows that turn of the game it opens with, once it
+     // is in (App).
 diff --git a/gui/snapshot.go b/gui/snapshot.go
 new file mode 100644
 index 00000000..515065c8
@@ -352,7 +354,7 @@ index 61ed00ec..8df324ef 100644
  - `credentialless` where the browser has it, so the board can show
    avatars and other cross-origin images.
 diff --git a/gui/web/README.md b/gui/web/README.md
-index 533c6811..9b018b4c 100644
+index b9b43f38..462fab88 100644
 --- a/gui/web/README.md
 +++ b/gui/web/README.md
 @@ -38,7 +38,7 @@ built this way, and what Woogles does with it: `DESIGN.md`.
@@ -365,7 +367,7 @@ index 533c6811..9b018b4c 100644
    engine reads the same data folder itself, by synchronous requests from
    its workers.
 diff --git a/session/session_test.go b/session/session_test.go
-index 1593835b..11c66c38 100644
+index 2c9b8a54..8ebbdf5c 100644
 --- a/session/session_test.go
 +++ b/session/session_test.go
 @@ -10,6 +10,7 @@ import (
@@ -376,7 +378,7 @@ index 1593835b..11c66c38 100644
  
  	"github.com/domino14/macondo/config"
  	"github.com/domino14/macondo/gamesource"
-@@ -890,3 +891,28 @@ func TestDownloadedWooglesRule(t *testing.T) {
+@@ -938,3 +939,28 @@ func TestDownloadedWooglesRule(t *testing.T) {
  	is.Equal(s.History().ChallengeRule, pb.ChallengeRule_DOUBLE) // NWL's usual
  	is.True(s.RuleGuessed())
  }

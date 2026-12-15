@@ -1,7 +1,7 @@
-From f202fb93fa878f68f1f4328577d902ec486cbaa7 Mon Sep 17 00:00:00 2001
+From 7718815b715a319b73e4917655d072de80239a59 Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 19:36:39 +0000
-Subject: [PATCH 71/72] gui: Analyze game in the phone's menu
+Subject: [PATCH 4/5] gui: Analyze game in the phone's menu
 
 On a phone the analysis button is in the Game tab, under the scorecard,
 where few look. The menu has it too, beside Save as GCG.
@@ -12,10 +12,10 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/gui/frontend/src/App.tsx b/gui/frontend/src/App.tsx
-index f9b3c460..46339a98 100644
+index 6dd909e4..11d4052a 100644
 --- a/gui/frontend/src/App.tsx
 +++ b/gui/frontend/src/App.tsx
-@@ -29,6 +29,7 @@ import icon from "../../build/appicon.svg";
+@@ -30,6 +30,7 @@ import icon from "../../build/appicon.svg";
  import {
    IconBook2,
    IconBooks,
@@ -23,7 +23,7 @@ index f9b3c460..46339a98 100644
    IconDots,
    IconChevronLeft,
    IconChevronRight,
-@@ -717,7 +718,7 @@ function PhoneWorkbench({
+@@ -760,7 +761,7 @@ function PhoneWorkbench({
    const turn = useApp((s) => s.turn);
    const busy = useApp((s) => s.busy);
    const notice = useApp((s) => s.notice);
@@ -32,7 +32,7 @@ index f9b3c460..46339a98 100644
    const [loading, setLoading] = useState(false);
    const [browsing, setBrowsing] = useState(false);
    const [tab, setTab] = useState<string | null>("moves");
-@@ -774,6 +775,9 @@ function PhoneWorkbench({
+@@ -830,6 +831,9 @@ function PhoneWorkbench({
                  Library
                </Menu.Item>
                <Menu.Divider />

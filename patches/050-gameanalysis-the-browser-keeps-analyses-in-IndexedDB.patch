@@ -1,7 +1,7 @@
-From ac444d0824453395f27ee279868f898e7353cd84 Mon Sep 17 00:00:00 2001
+From 6936014768a6f0df4497e368abe21c9f5c77b88a Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:51:10 +0000
-Subject: [PATCH 5/6] gameanalysis: the browser keeps analyses in IndexedDB
+Subject: [PATCH 1/5] gameanalysis: the browser keeps analyses in IndexedDB
 
 The library's analyses were in memory and gone on a reload. They are
 records of the page's IndexedDB (web/library.ts), one a game with the
@@ -336,18 +336,18 @@ index 302bfd34..d3b9b9a7 100644
 -// SetGCG: no copy kept.
 -func (s *AnalysisStore) SetGCG(name, gcg string) error { return nil }
 diff --git a/gui/frontend/src/web/boot.ts b/gui/frontend/src/web/boot.ts
-index c05cf13f..6ddc3074 100644
+index 11e95268..25ccc89f 100644
 --- a/gui/frontend/src/web/boot.ts
 +++ b/gui/frontend/src/web/boot.ts
-@@ -21,6 +21,7 @@ import { setTransport, objectNames } from "@wailsio/runtime";
+@@ -25,6 +25,7 @@ import { setTransport, objectNames } from "@wailsio/runtime";
  import { startEngine, deviceLimits, canRunEngine } from "../../../../zigcore/web/engine.js";
  import { makeGoFs } from "./goFs";
- import { savedEngineMemory } from "../engineMemory";
+ import { savedEngineMemory, savedEngineThreads } from "../engineMemory";
 +import { libraryHost } from "./library";
  
  declare global {
    interface Window {
-@@ -259,6 +260,7 @@ export async function boot(progress: BootProgress): Promise<void> {
+@@ -295,6 +296,7 @@ export async function boot(progress: BootProgress): Promise<void> {
      clipboard(text: string) {
        navigator.clipboard?.writeText(text).catch(() => {});
      },

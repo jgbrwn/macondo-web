@@ -16,6 +16,8 @@ export const ALLOWED: Record<string, number> = {
   "crosstables_service.CrossTablesService/GetAnnotatedGame": 3600,
   "crosstables_service.CrossTablesService/ListAnnotatedGames": 300,
   "user_service.AutocompleteService/GetCompletion": 300,
+  // Woogles' own analysis of a game (its volunteers' Macondos), if any.
+  "analysis_service.AnalysisService/GetAnalysisResult": 300,
 };
 
 const MAX_BODY = 16 * 1024;

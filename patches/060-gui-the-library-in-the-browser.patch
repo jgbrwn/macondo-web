@@ -1,7 +1,7 @@
-From aa0a9d86c8491013d332453581b948146108eb34 Mon Sep 17 00:00:00 2001
+From 968ceb94b0e2baf21c0a0773ef86c05a93ad6d56 Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:51:10 +0000
-Subject: [PATCH 6/6] gui: the library in the browser
+Subject: [PATCH 2/5] gui: the library in the browser
 
 Shown now that its analyses last. Folders can't be picked in a browser, so
 batches take picked files and addresses; a browser's files are named by
@@ -12,14 +12,14 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  gui/frontend/src/App.tsx            | 11 ++++--
  gui/frontend/src/guide/chapters.ts  |  5 ++-
  gui/frontend/src/panels/Library.tsx | 54 ++++++++++++++++++-----------
- gui/web/README.md                   |  9 ++---
- 4 files changed, 48 insertions(+), 31 deletions(-)
+ gui/web/README.md                   | 10 +++---
+ 4 files changed, 49 insertions(+), 31 deletions(-)
 
 diff --git a/gui/frontend/src/App.tsx b/gui/frontend/src/App.tsx
-index 383695bd..f9b3c460 100644
+index be20ddaf..6dd909e4 100644
 --- a/gui/frontend/src/App.tsx
 +++ b/gui/frontend/src/App.tsx
-@@ -28,6 +28,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
+@@ -29,6 +29,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
  import icon from "../../build/appicon.svg";
  import {
    IconBook2,
@@ -27,7 +27,7 @@ index 383695bd..f9b3c460 100644
    IconDots,
    IconChevronLeft,
    IconChevronRight,
-@@ -371,7 +372,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
+@@ -395,7 +396,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
    if (phone)
      return (
        <>
@@ -36,7 +36,7 @@ index 383695bd..f9b3c460 100644
          <NewGame opened={starting} onClose={() => setStarting(false)} />
          <AppSettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
          <AboutModal opened={aboutOpen} onClose={() => setAboutOpen(false)} />
-@@ -458,8 +459,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
+@@ -492,8 +493,7 @@ function Workbench({ source, setSource }: { source: string; setSource: (s: strin
                )}
              </Tooltip>
              )}
@@ -46,7 +46,7 @@ index 383695bd..f9b3c460 100644
              <GuideButton compact={!roomy} />
              {/* The desktop app's releases; the board updates with the site. */}
              {!isWeb && <WhatsNewButton compact={!roomy} />}
-@@ -701,12 +701,14 @@ function ViewSwitch() {
+@@ -744,12 +744,14 @@ function ViewSwitch() {
  function PhoneWorkbench({
    source,
    setSource,
@@ -61,7 +61,7 @@ index 383695bd..f9b3c460 100644
    onNew: () => void;
    onSettings: () => void;
    onAbout: () => void;
-@@ -768,6 +770,9 @@ function PhoneWorkbench({
+@@ -824,6 +826,9 @@ function PhoneWorkbench({
                <Menu.Item leftSection={<IconPlus size={16} />} onClick={onNew}>
                  New game
                </Menu.Item>
@@ -72,10 +72,10 @@ index 383695bd..f9b3c460 100644
                <Menu.Item leftSection={<IconDeviceFloppy size={16} />} disabled={!game} onClick={() => exportGCG()}>
                  Save as GCG
 diff --git a/gui/frontend/src/guide/chapters.ts b/gui/frontend/src/guide/chapters.ts
-index f561ffbe..6d79a33e 100644
+index 0c60af7d..d202e8f9 100644
 --- a/gui/frontend/src/guide/chapters.ts
 +++ b/gui/frontend/src/guide/chapters.ts
-@@ -761,10 +761,9 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
+@@ -763,10 +763,9 @@ A graph shows the chances to win after each move, its dots colored by mistake; c
        {
          title: "The library",
          target: "library",
@@ -89,7 +89,7 @@ index f561ffbe..6d79a33e 100644
  The **Report** shows many games' turns on one page, one game after another, with each player's totals over them (best moves, mistakes by size, average mistake index, bingos missed). It reports on the games the library's filters find: a batch, a player, a search. Show only one player's turns, or only the mistakes; click a turn to open its game there.`,
        },
 diff --git a/gui/frontend/src/panels/Library.tsx b/gui/frontend/src/panels/Library.tsx
-index 83d069de..e3d8b665 100644
+index f467dace..72f29776 100644
 --- a/gui/frontend/src/panels/Library.tsx
 +++ b/gui/frontend/src/panels/Library.tsx
 @@ -35,6 +35,7 @@ import {
@@ -100,7 +100,7 @@ index 83d069de..e3d8b665 100644
  import { guide } from "../guide/targets";
  import { count, duration, useNow } from "./LiveAnalysis";
  import { AnalysisSettingsButton } from "./AnalysisSettingsModal";
-@@ -82,7 +83,8 @@ export function shortName(name: string): string {
+@@ -83,7 +84,8 @@ export function shortName(name: string): string {
    if (name.startsWith("xt:")) return `cross-tables ${name.slice(3)}`;
    if (/^https?:\/\//.test(name)) return name.replace(/^https?:\/\//, "");
    const parts = name.split(/[\\/]/).filter(Boolean);
@@ -110,7 +110,7 @@ index 83d069de..e3d8b665 100644
  }
  
  const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-@@ -176,8 +178,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
+@@ -177,8 +179,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
    }
    return (
      <Stack gap="sm">
@@ -121,7 +121,7 @@ index 83d069de..e3d8b665 100644
            <Filters lib={lib} q={q} setQ={setQ} />
          </div>
          {lib.total > 0 && (
-@@ -193,6 +195,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
+@@ -194,6 +196,8 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
            No games found.
          </Text>
        ) : (
@@ -130,7 +130,7 @@ index 83d069de..e3d8b665 100644
          <Table fz="sm" verticalSpacing={4} highlightOnHover>
            <Table.Thead>
              <Table.Tr>
-@@ -249,6 +253,7 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
+@@ -250,6 +254,7 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
              ))}
            </Table.Tbody>
          </Table>
@@ -138,7 +138,7 @@ index 83d069de..e3d8b665 100644
        )}
        {lib.pages > 1 && (
          <Group justify="space-between">
-@@ -266,14 +271,14 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
+@@ -267,14 +272,14 @@ function Games({ lib, q, setQ, onDeleted, onReport }: { lib: LibraryPage | null;
  function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q: LibraryQuery) => void }) {
    const set = (patch: Partial<LibraryQuery>) => setQ(new LibraryQuery({ ...q, page: 0, ...patch }));
    return (
@@ -156,7 +156,7 @@ index 83d069de..e3d8b665 100644
        />
        <Select
          size="xs"
-@@ -283,7 +288,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
+@@ -284,7 +289,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
          onChange={(v) => set({ batch: v ?? "" })}
          clearable
          searchable
@@ -165,7 +165,7 @@ index 83d069de..e3d8b665 100644
        />
        <Select
          size="xs"
-@@ -293,7 +298,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
+@@ -294,7 +299,7 @@ function Filters({ lib, q, setQ }: { lib: LibraryPage; q: LibraryQuery; setQ: (q
          onChange={(v) => set({ player: v ?? "" })}
          clearable
          searchable
@@ -174,7 +174,7 @@ index 83d069de..e3d8b665 100644
        />
      </Group>
    );
-@@ -327,7 +332,7 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
+@@ -328,7 +333,7 @@ function Delete({ name, onDeleted }: { name: string; onDeleted: () => void }) {
        </Popover.Target>
        <Popover.Dropdown>
          <Stack gap="xs" maw={260}>
@@ -183,7 +183,7 @@ index 83d069de..e3d8b665 100644
            {error && (
              <Text size="xs" c="red">
                {error}
-@@ -455,7 +460,7 @@ function DeleteBatch({ b, running, onDeleted }: { b: LibraryBatch; running: bool
+@@ -456,7 +461,7 @@ function DeleteBatch({ b, running, onDeleted }: { b: LibraryBatch; running: bool
        <Popover.Dropdown>
          <Stack gap="xs" maw={300}>
            <Text size="sm">
@@ -192,7 +192,7 @@ index 83d069de..e3d8b665 100644
            </Text>
            {error && (
              <Text size="xs" c="red">
-@@ -730,8 +735,12 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
+@@ -731,8 +736,12 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
          <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} w={320} />
          <Textarea
            label="Games"
@@ -207,7 +207,7 @@ index 83d069de..e3d8b665 100644
            autosize
            minRows={4}
            maxRows={10}
-@@ -743,16 +752,19 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
+@@ -744,16 +753,19 @@ function NewBatch({ onCancel, onStarted }: { onCancel?: () => void; onStarted: (
            <Button size="compact-xs" variant="default" leftSection={<IconFilePlus size={14} />} onClick={() => pick(GameService.OpenGames().then((f) => f?.length && add(f)))}>
              Add files
            </Button>
@@ -237,7 +237,7 @@ index 83d069de..e3d8b665 100644
          </Group>
          <Group align="flex-end" gap="md">
 diff --git a/gui/web/README.md b/gui/web/README.md
-index 21f17c6b..533c6811 100644
+index d8ddedc0..b9b43f38 100644
 --- a/gui/web/README.md
 +++ b/gui/web/README.md
 @@ -36,7 +36,10 @@ built this way, and what Woogles does with it: `DESIGN.md`.
@@ -252,14 +252,15 @@ index 21f17c6b..533c6811 100644
    engine reads the same data folder itself, by synchronous requests from
    its workers.
  - **Woogles games** load from the site serving the page (`/api/`, same
-@@ -66,9 +69,7 @@ built this way, and what Woogles does with it: `DESIGN.md`.
-   computer the settings' Engine memory (`src/engineMemory.ts`, kept in
-   localStorage) asks for 3 or 4 GB at the next load instead; the tables
-   can have up to half the engine's memory.
+@@ -74,9 +77,8 @@ built this way, and what Woogles does with it: `DESIGN.md`.
+   making one, about six times it. So a phone reads them and never makes
+   one (`WordMaps read`, `main_js.go`), a computer makes those it isn't
+   given where they fit, and a small phone has none.
 -- **What the browser leaves out** (`isWeb`, `src/phone.ts`): the library
 -  and its batches (its analyses would be in memory only, gone on a
 -  reload), volunteering, the release notes, value nets (they run in the
-+- **What the browser leaves out** (`isWeb`, `src/phone.ts`): volunteering, the release notes, value nets (they run in the
++- **What the browser leaves out** (`isWeb`, `src/phone.ts`):
++  volunteering, the release notes, value nets (they run in the
    desktop app's engine), the lexica's downloads (the page reads Woogles'),
    explanations (no key in a page; a service on Woogles is planned in
    liwords' `docs/explain_service_plan.md`) and Ctrl+N (the browser's). The

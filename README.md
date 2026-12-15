@@ -14,7 +14,7 @@ release.
  Browser                                           Cloudflare (this repo's Worker)
  ├─ the app (React)  ── upstream's, unchanged ──── /            the page (current version)
  ├─ gui.wasm         ── games, rules, records      /v/<tag>/    a version's files (R2, cached, immutable)
- ├─ macondo-zig.wasm ── every search, in threads   /lexica/     NWL23, CSW24 and Woogles' other lexica (R2 mirror)
+ ├─ macondo-zig.wasm ── every search, in threads   /lexica/     NWL23, CSW24, Woogles' others, word maps (R2)
  └─ service worker   ── offline, opening .gcg      /api/        allowlisted read-only Woogles API calls
 ```
 
@@ -30,13 +30,17 @@ release.
 Beyond upstream's browser build, this site adds (as `patches/`, each offered upstream):
 
 - **The library**: game analyses kept in your browser (IndexedDB), with their games, browsed and reopened later.
-- **Your open game survives a reload**, with its variations.
+- **Your open game survives a reload**, with its variations. (These two are upstream
+  [PR #703](https://github.com/domino14/macondo/pull/703).)
 - **The AI explainer**: why the sim's pick is best, in words. Free on this site (a few explanations a day each,
   DeepSeek V4.1 Flash by default, or Gemma or MiMo), or with your own key for OpenAI, OpenRouter, DeepSeek, Gemini
   or Anthropic (kept in your browser, passed through this site to the provider, never stored).
-- **Phones**: plays made and submitted by tapping, tiles to exchange tapped on the rack, touch wording and a
-  "No letter" blank button, a bigger board, move and sim tables that fit the width, Analyze game in the menu, the
-  lexicon list fixed, the last-used lexicon remembered.
+- **Analyze game in the phone's menu.**
+
+Upstream has taken the rest of what this site added: making and submitting plays on a phone by tapping, exchanging by
+tapping the rack, touch wording, a bigger board, tables that fit a phone, and remembering the last lexicon used
+(upstream [#702](https://github.com/domino14/macondo/pull/702) and [#704](https://github.com/domino14/macondo/pull/704),
+in v1.0.5).
 
 Not yet in the browser: value nets (design in [docs/VALUE-NETS.md](docs/VALUE-NETS.md)) and volunteering for
 Woogles' analysis queue.

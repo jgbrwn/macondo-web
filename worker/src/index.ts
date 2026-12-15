@@ -7,7 +7,7 @@
 //   /v/<version>/...       a version's files, from R2, immutable
 //   /v/<version>/site.json the page's settings, made here
 //   /v/<version>/data/manifest.json  the data's list, with the lexica
-//   /lexica/<file>         word graphs and leaves (R2, else Woogles, kept)
+//   /lexica/<file>         word graphs, leaves, word maps (R2, else Woogles, kept)
 //   /api/<service>/<method> allowlisted Woogles API calls (POST)
 //   /explain/...           the explainer's relay to language models (explain.ts)
 //   /woog/<id>, /game/<id>, /anno/<id>  open a Woogles game
@@ -15,7 +15,7 @@
 
 import { securityHeaders, isHtml } from "./headers";
 import { proxyWoogles } from "./woogles";
-import { serveLexicon, lexicaIndex } from "./lexica";
+import { serveLexicon, lexicaIndex, isWordMap } from "./lexica";
 import { explainRoute } from "./explain";
 
 export { ExplainCounter } from "./counter";
@@ -218,7 +218,9 @@ async function dataManifest(env: Env, ctx: ExecutionContext, version: string): P
   if (!obj) return notFound();
   const m = (await obj.json()) as { files: Record<string, number> };
   const lex = await lexicaIndex(env, ctx);
-  for (const [name, size] of Object.entries(lex)) m.files["lexica/gaddag/" + name] = size;
+  // Word graphs and leaves where the page looks for them; word maps
+  // beside the lexica (upstream's gui/web/data.sh).
+  for (const [name, size] of Object.entries(lex)) m.files[(isWordMap(name) ? "lexica/" : "lexica/gaddag/") + name] = size;
   return json(m, "public, max-age=300");
 }
 
