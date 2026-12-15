@@ -64,6 +64,10 @@ jobs:
         working-directory: macondo-web/test
         env: { BASE: "${{ env.SITE }}", APP_PATH: "/v/${{ steps.p.outputs.version }}/web.html" }
         run: npm ci --silent && npx playwright install --with-deps chromium >/dev/null && npx playwright test
+      - name: Keep the end-to-end report
+        if: failure() && steps.v.outputs.go == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: e2e-report, path: "macondo-web/test/playwright-report\nmacondo-web/test/test-results", retention-days: 14, if-no-files-found: ignore }
       - name: Serve it
         if: steps.v.outputs.go == '1'
         run: |

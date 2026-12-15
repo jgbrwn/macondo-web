@@ -58,7 +58,9 @@ test("sim runs and stops", async ({ page }) => {
   await open(page);
   await newGame(page);
   await page.getByRole("button", { name: "Simulate" }).click();
-  await expect(page.getByText(/[\d,]+ rollouts/).first()).toBeVisible();
+  // The first sim may wait on the lexicon's word map (tens of MB) and, on a
+  // busy CI runner, on another test's sim.
+  await expect(page.getByText(/[\d,]+ rollouts/).first()).toBeVisible({ timeout: 150_000 });
   await expect(page.getByText("Win %").first()).toBeVisible();
 });
 
