@@ -7,7 +7,8 @@ Thanks for helping! A few things to know:
   analysis board too). This repository is the hosting around it.
 - **Changes to upstream code** go in `patches/` as small `git format-patch` files, each meant to be offered upstream
   and dropped once upstream has it. They must apply to the pinned release and to upstream's master
-  (`scripts/build-from-source.sh <ref>` applies them in order). Follow upstream's style (its `CLAUDE.md`).
+  (`scripts/build-from-source.sh <ref>` applies them in order, skipping one whose commit, the `From` line of its
+  file, upstream has merged as is). Follow upstream's style (its `CLAUDE.md`).
 - **The Worker** (`worker/`): `npm ci && npx tsc && npx vitest run`. Keep the security properties in
   [SECURITY.md](SECURITY.md): same-origin only, allowlists, limits, no cookies, no secrets in code.
 - **End to end** (`test/`): `npm ci && npx playwright install chromium && BASE=<a deploy> npx playwright test`.

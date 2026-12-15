@@ -30,8 +30,8 @@ release.
 Beyond upstream's browser build, this site adds (as `patches/`, each offered upstream):
 
 - **The library**: game analyses kept in your browser (IndexedDB), with their games, browsed and reopened later.
-- **Your open game survives a reload**, with its variations. (These two are upstream
-  [PR #703](https://github.com/domino14/macondo/pull/703).)
+- **Your open game survives a reload**, with its variations. (These two are merged upstream,
+  [#703](https://github.com/domino14/macondo/pull/703), for its next release.)
 - **The AI explainer**: why the sim's pick is best, in words. Free on this site (a few explanations a day each,
   DeepSeek V4.1 Flash by default, or Gemma or MiMo), or with your own key for OpenAI, OpenRouter, DeepSeek, Gemini
   or Anthropic (kept in your browser, passed through this site to the provider, never stored).

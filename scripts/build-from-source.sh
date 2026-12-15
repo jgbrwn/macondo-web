@@ -23,6 +23,11 @@ version=$(git -C "$src" describe --tags --always)
 if [ -n "$patches" ]; then
   for p in "${patchdir:-$here/patches}"/*.patch; do
     [ -f "$p" ] || continue
+    # A patch whose commit (format-patch's From line) upstream merged as is.
+    sha=$(sed -n '1s/^From \([0-9a-f]\{40\}\) .*/\1/p' "$p")
+    if [ -n "$sha" ] && git -C "$src" merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+      echo "patch: $(basename "$p") is upstream already"; continue
+    fi
     echo "patch: $(basename "$p")"
     git -C "$src" apply --3way "$p" || { echo "patches/$(basename "$p") no longer applies to $ref" >&2; exit 1; }
   done
