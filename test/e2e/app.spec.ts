@@ -76,9 +76,10 @@ test("a Woogles game by its id", async ({ page, request }) => {
     headers: { "Content-Type": "application/json" },
   });
   expect(r.ok()).toBe(true);
-  // A finished game in a common lexicon (fetched quickly, and over).
+  // A game played out in a common lexicon (fetched quickly, and over on
+  // the board: one lost on time shows its player still to play).
   const games: any[] = (await r.json()).game_info ?? [];
-  const g = games.find((g) => g.game_end_reason && g.game_end_reason !== "NONE" && /^(NWL|CSW)/.test(g.game_request?.lexicon ?? "")) ?? games[0];
+  const g = games.find((g) => g.game_end_reason === "STANDARD" && /^(NWL|CSW)/.test(g.game_request?.lexicon ?? "")) ?? games[0];
   const id = g?.game_id;
   expect(id).toBeTruthy();
   await open(page, (APP.includes("?") ? "&" : "?") + "game=woog:" + id);
