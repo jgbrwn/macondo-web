@@ -90,8 +90,20 @@ test("a Woogles game by its id", async ({ page, request }) => {
   await expect(page.getByText("Game over").or(page.getByText(/won|wins/)).first()).toBeAttached();
 });
 
+test("the open game survives a reload", async ({ page }) => {
+  await open(page);
+  await newGame(page);
+  await page.getByRole("button", { name: "Generate moves" }).click();
+  await expect(page.locator("table tbody tr").first()).toBeVisible();
+  // Kept a moment after each edit (web/board.ts); the page reopens it.
+  await page.waitForTimeout(2_000);
+  await page.reload();
+  await expect(page.locator("#boot")).toBeHidden({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Generate moves" })).toBeVisible();
+});
+
 test("phone layout doesn't scroll sideways", async ({ page }, info) => {
-  test.skip(info.project.name !== "phone");
+  test.skip(!info.project.use.isMobile);
   await open(page);
   await newGame(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

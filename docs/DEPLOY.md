@@ -96,8 +96,8 @@ upstream's master at `/next`), use [examples/github-actions](../examples/github-
 ## Test it
 
 ```sh
-cd test && npm ci && npx playwright install chromium
-BASE=https://macondo.example.com npx playwright test            # computer and phone
+cd test && npm ci && npx playwright install --with-deps chromium webkit
+BASE=https://macondo.example.com npx playwright test            # Chrome and Safari (WebKit), computer and phone
 ```
 
 ## Troubleshooting

@@ -12,5 +12,9 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },
+    // Safari's engine (WebKit): its shared memory and threads are what the
+    // engine needs most, and iPhones have no other.
+    { name: "safari", use: { ...devices["Desktop Safari"], viewport: { width: 1400, height: 900 } } },
+    { name: "iphone", use: { ...devices["iPhone 15"] } },
   ],
 });

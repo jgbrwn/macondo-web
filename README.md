@@ -58,7 +58,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md). In short: an R2 bucket, `scripts/fetch-ups
 | `worker/` | The Cloudflare Worker (`src/`) and the site's own static files (`public/`: service worker, web app manifest, icons) |
 | `scripts/` | Fetch and check an upstream release, build from upstream source (with `patches/`), upload to R2, mirror lexica |
 | `patches/` | Changes to upstream carried here until upstream has them (each also offered upstream) |
-| `test/` | End-to-end tests (Playwright; computer and phone) against a deploy |
+| `test/` | End-to-end tests (Playwright; Chrome and Safari's WebKit, computer and phone) against a deploy |
 | `upstream.lock` | The upstream release pinned, and its bundle's SHA-256 |
 
 ## Security
