@@ -1,4 +1,4 @@
 # The upstream Macondo release this site serves (scripts/fetch-upstream.sh
 # checks the bundle against its SHA-256). Bumped by .github/workflows/upstream.yml.
-tag=v1.0.5
-sha256=90fd8485eb845ad15b081af1ac0023a897afccc9b8533a5102d2da03645d15a3
+tag=v1.0.6
+sha256=8e779b8b8fa0e14be40c49dd6262816954f2b55340fde753d877910ca407ff9d
