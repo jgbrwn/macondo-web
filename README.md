@@ -27,20 +27,17 @@ release.
   Woogles links shared to it, and works offline once you've used it.
 - Phones get the phone layout: the board across the screen, the panels in tabs under it.
 
-Beyond upstream's browser build, this site adds (as `patches/`, each offered upstream):
+Beyond upstream's browser build, this site adds (as `patches/`):
 
-- **The library**: game analyses kept in your browser (IndexedDB), with their games, browsed and reopened later.
-- **Your open game survives a reload**, with its variations. (These two are merged upstream,
-  [#703](https://github.com/domino14/macondo/pull/703), for its next release.)
 - **The AI explainer**: why the sim's pick is best, in words. Free on this site (a few explanations a day each,
   DeepSeek V4.1 Flash by default, or Gemma or MiMo), or with your own key for OpenAI, OpenRouter, DeepSeek, Gemini
   or Anthropic (kept in your browser, passed through this site to the provider, never stored).
-- **Analyze game in the phone's menu.**
 
 Upstream has taken the rest of what this site added: making and submitting plays on a phone by tapping, exchanging by
 tapping the rack, touch wording, a bigger board, tables that fit a phone, and remembering the last lexicon used
 (upstream [#702](https://github.com/domino14/macondo/pull/702) and [#704](https://github.com/domino14/macondo/pull/704),
-in v1.0.5).
+in v1.0.5); the library of analyzed games kept in your browser, your open game surviving a reload, and Analyze game in
+the phone's menu ([#703](https://github.com/domino14/macondo/pull/703), in v1.0.6).
 
 Not yet in the browser: value nets (design in [docs/VALUE-NETS.md](docs/VALUE-NETS.md)) and volunteering for
 Woogles' analysis queue.
