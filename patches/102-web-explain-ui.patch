@@ -1,8 +1,7 @@
-From fc909a563723cff0840adb90aee295fb927bf4ad Mon Sep 17 00:00:00 2001
+From eea7a930859d65b53c65dd52cc44bb7b27bb7659 Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:55:20 +0000
-Subject: [PATCH 102/102] Show Explain and the explanation settings in the
- browser
+Subject: [PATCH] Show Explain and the explanation settings in the browser
 
 The settings show the site's provider (models, no key) and the others
 with a key field, saying where the key goes.
@@ -11,14 +10,14 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 ---
  .../github.com/domino14/macondo/gui/models.ts |  9 +++++++
  gui/frontend/src/panels/Explain.tsx           | 24 +++++++++++++------
- gui/frontend/src/panels/Moves.tsx             |  7 +++---
- 3 files changed, 29 insertions(+), 11 deletions(-)
+ gui/frontend/src/panels/Moves.tsx             |  9 +++++--
+ 3 files changed, 33 insertions(+), 9 deletions(-)
 
 diff --git a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
-index be0a16e9..ac94a255 100644
+index 2ab8355e..2288ec57 100644
 --- a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
 +++ b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
-@@ -1127,6 +1127,12 @@ export class ExplainProvider {
+@@ -1150,6 +1150,12 @@ export class ExplainProvider {
       */
      "local": boolean;
  
@@ -31,7 +30,7 @@ index be0a16e9..ac94a255 100644
      /**
       * Note says anything about the provider's prices worth knowing.
       */
-@@ -1154,6 +1160,9 @@ export class ExplainProvider {
+@@ -1177,6 +1183,9 @@ export class ExplainProvider {
          if (!("local" in $$source)) {
              this["local"] = false;
          }
@@ -42,10 +41,10 @@ index be0a16e9..ac94a255 100644
              this["hasKey"] = false;
          }
 diff --git a/gui/frontend/src/panels/Explain.tsx b/gui/frontend/src/panels/Explain.tsx
-index d2933dc5..80aa389e 100644
+index 754c9428..6c484ab4 100644
 --- a/gui/frontend/src/panels/Explain.tsx
 +++ b/gui/frontend/src/panels/Explain.tsx
-@@ -24,6 +24,7 @@ import remarkGfm from "remark-gfm";
+@@ -25,6 +25,7 @@ import remarkGfm from "remark-gfm";
  import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
  import { ExplainSettings, type ExplainProvider, type ExplainUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
  import type { Model, Price } from "../../bindings/github.com/domino14/macondo/explainer/models";
@@ -53,7 +52,7 @@ index d2933dc5..80aa389e 100644
  import { posKey, useApp } from "../store";
  
  // What a typical explanation sends and gets back, in tokens (the prompt,
-@@ -122,7 +123,7 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+@@ -123,7 +124,7 @@ export function useExplainGate(): [() => void, React.ReactElement] {
    const provider = providers.find((p) => p.name === settings.provider) ?? providers.find((p) => p.configured) ?? null;
    const modelID = settings.model || provider?.default || "";
    const model = provider?.models?.find((m) => m.id === modelID);
@@ -62,7 +61,7 @@ index d2933dc5..80aa389e 100644
    const ask = () => {
      setVs(first);
      setOpen(true);
-@@ -131,8 +132,8 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+@@ -132,8 +133,8 @@ export function useExplainGate(): [() => void, React.ReactElement] {
      <Modal opened={open} onClose={() => setOpen(false)} title="Explain the best play?" size="md" centered>
        <Stack gap="sm">
          <Text size="sm">
@@ -73,7 +72,7 @@ index d2933dc5..80aa389e 100644
          </Text>
          <Select
            label="Compare the best play with"
-@@ -262,13 +263,13 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -263,13 +264,13 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
          </Text>
          <Select
            label="Provider"
@@ -89,7 +88,7 @@ index d2933dc5..80aa389e 100644
            <Stack gap={4}>
              <Text size="sm" fw={500}>
                API key
-@@ -279,7 +280,7 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -280,7 +281,7 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
                    Saved
                  </Badge>
                  <Text size="xs" c="dimmed">
@@ -98,7 +97,7 @@ index d2933dc5..80aa389e 100644
                  </Text>
                  <Button size="compact-xs" variant="subtle" onClick={() => setChangingKey(true)}>
                    Change
-@@ -290,7 +291,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -291,7 +292,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
                  <PasswordInput
                    style={{ flex: 1 }}
                    placeholder={`Your ${provider.label} API key`}
@@ -111,7 +110,7 @@ index d2933dc5..80aa389e 100644
                    // Under the box, so that Save key lines up with it.
                    inputWrapperOrder={["label", "input", "description", "error"]}
                    value={key}
-@@ -304,6 +309,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -305,6 +310,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
              )}
            </Stack>
          )}
@@ -124,22 +123,31 @@ index d2933dc5..80aa389e 100644
            <Text size="xs" c="dimmed">
              Runs on this computer, free: llama-server at the llamacpp-base-url in Macondo's config.yaml.
 diff --git a/gui/frontend/src/panels/Moves.tsx b/gui/frontend/src/panels/Moves.tsx
-index 71668233..dd15905b 100644
+index 4d132dcc..af1d3c54 100644
 --- a/gui/frontend/src/panels/Moves.tsx
 +++ b/gui/frontend/src/panels/Moves.tsx
-@@ -119,9 +119,8 @@ export function Moves() {
-   // A language model explains the sim's best play, with two tiles or more
-   // in the bag; the explanation of the position, if there is one, is
-   // opened again rather than paid for again.
--  // Not in the browser: no key there (an explain service on Woogles is to
--  // come).
--  const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
-+  // In the browser the site's model explains, or the user's own key's.
-+  const explainOK = pos.playing && pos.inBag >= 2;
+@@ -124,6 +124,11 @@ export function Moves() {
+   // come).
+   const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
    const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
++  // This site's browser build explains too: the site's model, or the user's
++  // own key's; not OMGNums' (upstream's own build skips it too; a release
++  // before OMGNums has no variant).
++  const variant = (game as { variant?: string }).variant;
++  const explainWeb = isWeb && variant !== "omgnums" && pos.playing && pos.inBag >= 2;
    // Asking a model costs money: confirmed first.
    const [askExplain, explainGate] = useExplainGate();
-@@ -270,7 +269,7 @@ export function Moves() {
+   const explainButton = (
+@@ -257,7 +262,7 @@ export function Moves() {
+               </Button>
+             </Tooltip>
+           )}
+-          {!endgame && explainOK && explainButton}
++          {!endgame && (explainOK || explainWeb) && explainButton}
+         </Group>
+         <Box {...guide("search-settings")} style={{ flexShrink: 0 }}>
+           {!endgame ? (
+@@ -271,7 +276,7 @@ export function Moves() {
                  {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
                  <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
                  {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
