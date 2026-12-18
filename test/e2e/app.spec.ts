@@ -74,16 +74,22 @@ test("CSW24 game", async ({ page }) => {
 
 test("a Woogles game by its id", async ({ page, request }) => {
   const r = await request.post("/api/game_service.GameMetadataService/GetRecentGames", {
-    data: { username: "HastyBot", numGames: 20, offset: 0 },
+    data: { username: "HastyBot", numGames: 50, offset: 0 },
     headers: { "Content-Type": "application/json" },
   });
   expect(r.ok()).toBe(true);
-  // A game played out in a common lexicon (fetched quickly, and over on
-  // the board: one lost on time shows its player still to play).
+  // A classic game (not WordSmog or another variant HastyBot plays) played
+  // out in a common lexicon (fetched quickly, and over on the board: one
+  // lost on time shows its player still to play).
   const games: any[] = (await r.json()).game_info ?? [];
-  const g = games.find((g) => g.game_end_reason === "STANDARD" && /^(NWL|CSW)/.test(g.game_request?.lexicon ?? "")) ?? games[0];
+  const g = games.find(
+    (g) =>
+      g.game_end_reason === "STANDARD" &&
+      g.game_request?.rules?.variant_name === "classic" &&
+      /^(NWL|CSW)/.test(g.game_request?.lexicon ?? ""),
+  );
   const id = g?.game_id;
-  expect(id).toBeTruthy();
+  expect(id, "a classic NWL/CSW game played out among HastyBot's last 50").toBeTruthy();
   await open(page, (APP.includes("?") ? "&" : "?") + "game=woog:" + id);
   // The players' names (on a phone, in the Game tab).
   await expect(page.getByText("HastyBot").first()).toBeAttached();
