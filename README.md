@@ -14,7 +14,7 @@ release.
  Browser                                           Cloudflare (this repo's Worker)
  ├─ the app (React)  ── upstream's, unchanged ──── /            the page (current version)
  ├─ gui.wasm         ── games, rules, records      /v/<tag>/    a version's files (R2, cached, immutable)
- ├─ macondo-zig.wasm ── every search, in threads   /lexica/     NWL23, CSW24, Woogles' others, word maps (R2)
+ ├─ macondo-zig.wasm ── every search, in threads   /lexica/     NWL23, CSW24, Woogles' others, word maps, WordSmog's (R2)
  └─ service worker   ── offline, opening .gcg      /api/        allowlisted read-only Woogles API calls
 ```
 

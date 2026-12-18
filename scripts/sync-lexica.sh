@@ -1,7 +1,7 @@
 #!/bin/sh
 # Mirrors Woogles' lexica (the files the desktop app downloads, from
-# woogles.io/wasm/2026/: word graphs, leaves, and compressed word maps where
-# Woogles has one) into R2: lexica/<file>, and lexica/index.json with
+# woogles.io/wasm/2026/: word graphs, leaves, alpha DAWGs for WordSmog and
+# compressed word maps where Woogles has them) into R2: lexica/<file>, and lexica/index.json with
 # each file's size, which the site lists to the page. Only changed files
 # (by size and SHA-256 kept in the index) are uploaded.
 #
@@ -16,13 +16,17 @@ $wr r2 object get "$bucket/lexica/index.json" --file "$tmp/old.json" --remote >/
 : > "$tmp/list"
 for l in $lexica; do
   case "$l" in *[!A-Z0-9]*) echo "bad lexicon name $l" >&2; exit 1 ;; esac
-  for e in kwg klv2 wmp.zst; do
+  for e in kwg klv2 kad wmp.zst; do
     f="$l.$e"
-    curl -fsSL --retry 3 -o "$tmp/$f" "$src/$f" || { [ "$e" = wmp.zst ] && continue; exit 1; }
-    # A word map is optional: Woogles answers one it hasn't with its page.
-    if [ "$e" = wmp.zst ] && [ "$(head -c 4 "$tmp/$f" | od -An -tx1 | tr -d ' \n')" != "28b52ffd" ]; then
-      continue
-    fi
+    # An alpha DAWG or a word map is optional; Woogles answers a file it
+    # hasn't with its page (and a 200).
+    optional=; case "$e" in kad|wmp.zst) optional=1 ;; esac
+    curl -fsSL --retry 3 -o "$tmp/$f" "$src/$f" || { [ -n "$optional" ] && continue; exit 1; }
+    magic=$(head -c 4 "$tmp/$f" | od -An -tx1 | tr -d ' \n')
+    case "$e:$magic" in
+      wmp.zst:28b52ffd) ;;
+      wmp.zst:*|*:3c*|*:) [ -n "$optional" ] && continue; echo "$f isn't a lexicon file" >&2; exit 1 ;;
+    esac
     sum=$(sha256sum "$tmp/$f" | cut -d' ' -f1)
     size=$(wc -c < "$tmp/$f")
     old=$(python3 -c "import json,sys; print(json.load(open('$tmp/old.json')).get('sha256',{}).get('$f',''))")

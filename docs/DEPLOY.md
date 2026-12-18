@@ -6,7 +6,7 @@ running in your visitors' browsers, and Cloudflare doing almost nothing (serving
 ## What you need
 
 - A **Cloudflare account** on **Workers Paid** ($5/month): rate limiting, Durable Objects (the explainer's quotas),
-  and R2. (R2's free tier covers this: a version is about 60 MB, the lexica with their word maps about 420 MB.)
+  and R2. (R2's free tier covers this: a version is about 60 MB, the lexica with their word maps and alpha DAWGs about 440 MB.)
 - A **domain on Cloudflare** for the site (or use the free `<name>.<you>.workers.dev`).
 - On your computer: **Node 22.19+**, `git`, `curl`, `python3`, a POSIX shell. To build from source (only if you
   carry patches, as this repository does): **Zig 0.17.1**, **Go** (upstream's `go.mod` version or newer).
@@ -51,7 +51,7 @@ WRANGLER="npx --prefix $PWD/worker wrangler" BUCKET=macondo-web sh scripts/sync-
 `sync-lexica.sh` mirrors Woogles' lexica (all of those Macondo lists: NWL23, CSW24, NWL20, CSW21, ECWL, FRA24,
 RD29, NSF25, DISC2, FILE2017, OSPS50) into R2, with each one's compressed word map where Woogles has one
 (`<NAME>.wmp.zst`: the engine reads it, which makes sims several times faster; a device gets only those that fit its
-memory). Name some lexica to mirror fewer. Re-run it now and then (only changed files are uploaded). A file the index
+memory) and its alpha DAWG (`<NAME>.kad`, which a WordSmog game needs). Name some lexica to mirror fewer. Re-run it now and then (only changed files are uploaded). A file the index
 lists but R2 lacks is fetched from Woogles on first use and kept.
 
 ## 4. The app

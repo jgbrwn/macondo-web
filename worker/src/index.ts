@@ -7,7 +7,7 @@
 //   /v/<version>/...       a version's files, from R2, immutable
 //   /v/<version>/site.json the page's settings, made here
 //   /v/<version>/data/manifest.json  the data's list, with the lexica
-//   /lexica/<file>         word graphs, leaves, word maps (R2, else Woogles, kept)
+//   /lexica/<file>         word graphs, leaves, alpha DAWGs, word maps (R2, else Woogles, kept)
 //   /api/<service>/<method> allowlisted Woogles API calls (POST)
 //   /explain/...           the explainer's relay to language models (explain.ts)
 //   /woog/<id>, /game/<id>, /anno/<id>  open a Woogles game
