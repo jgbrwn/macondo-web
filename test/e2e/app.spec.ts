@@ -55,13 +55,16 @@ test("smoke: boots isolated, new game, moves", async ({ page }) => {
 });
 
 test("sim runs and stops", async ({ page }) => {
+  // A sim's table can come a minute after its first rollouts on a runner
+  // testing Chrome and WebKit at once.
+  test.setTimeout(300_000);
   await open(page);
   await newGame(page);
   await page.getByRole("button", { name: "Simulate" }).click();
   // The first sim may wait on the lexicon's word map (tens of MB) and, on a
   // busy CI runner, on another test's sim.
   await expect(page.getByText(/[\d,]+ rollouts/).first()).toBeVisible({ timeout: 150_000 });
-  await expect(page.getByText("Win %").first()).toBeVisible();
+  await expect(page.getByText("Win %").first()).toBeVisible({ timeout: 120_000 });
 });
 
 test("CSW24 game", async ({ page }) => {
