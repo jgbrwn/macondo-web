@@ -11,5 +11,5 @@ Thanks for helping! A few things to know:
   file, upstream has merged as is). Follow upstream's style (its `CLAUDE.md`).
 - **The Worker** (`worker/`): `npm ci && npx tsc && npx vitest run`. Keep the security properties in
   [SECURITY.md](SECURITY.md): same-origin only, allowlists, limits, no cookies, no secrets in code.
-- **End to end** (`test/`): `npm ci && npx playwright install --with-deps chromium webkit && BASE=<a deploy> npx playwright test` (Chrome and Safari's WebKit, computer and phone).
+- **End to end** (`test/`): `npm ci && npx playwright install --with-deps chromium webkit && BASE=<a deploy> npx playwright test` (Chrome and Safari's WebKit, computer and phone; CI runs Chrome's only).
 - Commits: one change each, saying why. By contributing you agree your work is licensed GPL-3.0-or-later.

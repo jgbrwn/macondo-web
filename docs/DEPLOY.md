@@ -98,6 +98,7 @@ upstream's master at `/next`), use [examples/github-actions](../examples/github-
 ```sh
 cd test && npm ci && npx playwright install --with-deps chromium webkit
 BASE=https://macondo.example.com npx playwright test            # Chrome and Safari (WebKit), computer and phone
+# CI runs only Chrome's (--project=desktop --project=phone), to keep its minutes down
 ```
 
 ## Troubleshooting
