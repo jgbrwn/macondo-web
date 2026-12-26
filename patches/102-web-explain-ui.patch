@@ -1,4 +1,4 @@
-From eea7a930859d65b53c65dd52cc44bb7b27bb7659 Mon Sep 17 00:00:00 2001
+From 05d2450e006d506b94a63faede1200d05b3e07ec Mon Sep 17 00:00:00 2001
 From: jgbrwn <11037782+jgbrwn@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:55:20 +0000
 Subject: [PATCH] Show Explain and the explanation settings in the browser
@@ -10,14 +10,14 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 ---
  .../github.com/domino14/macondo/gui/models.ts |  9 +++++++
  gui/frontend/src/panels/Explain.tsx           | 24 +++++++++++++------
- gui/frontend/src/panels/Moves.tsx             |  9 +++++--
- 3 files changed, 33 insertions(+), 9 deletions(-)
+ gui/frontend/src/panels/Moves.tsx             |  8 +++++--
+ 3 files changed, 32 insertions(+), 9 deletions(-)
 
 diff --git a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
-index 2ab8355e..2288ec57 100644
+index 23ec20b9..2c8bde89 100644
 --- a/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
 +++ b/gui/frontend/bindings/github.com/domino14/macondo/gui/models.ts
-@@ -1150,6 +1150,12 @@ export class ExplainProvider {
+@@ -1314,6 +1314,12 @@ export class ExplainProvider {
       */
      "local": boolean;
  
@@ -30,7 +30,7 @@ index 2ab8355e..2288ec57 100644
      /**
       * Note says anything about the provider's prices worth knowing.
       */
-@@ -1177,6 +1183,9 @@ export class ExplainProvider {
+@@ -1341,6 +1347,9 @@ export class ExplainProvider {
          if (!("local" in $$source)) {
              this["local"] = false;
          }
@@ -41,10 +41,10 @@ index 2ab8355e..2288ec57 100644
              this["hasKey"] = false;
          }
 diff --git a/gui/frontend/src/panels/Explain.tsx b/gui/frontend/src/panels/Explain.tsx
-index 754c9428..6c484ab4 100644
+index f5556326..a7fc9a04 100644
 --- a/gui/frontend/src/panels/Explain.tsx
 +++ b/gui/frontend/src/panels/Explain.tsx
-@@ -25,6 +25,7 @@ import remarkGfm from "remark-gfm";
+@@ -26,6 +26,7 @@ import remarkGfm from "remark-gfm";
  import { GameService } from "../../bindings/github.com/domino14/macondo/gui";
  import { ExplainSettings, type ExplainProvider, type ExplainUpdate } from "../../bindings/github.com/domino14/macondo/gui/models";
  import type { Model, Price } from "../../bindings/github.com/domino14/macondo/explainer/models";
@@ -52,7 +52,7 @@ index 754c9428..6c484ab4 100644
  import { posKey, useApp } from "../store";
  
  // What a typical explanation sends and gets back, in tokens (the prompt,
-@@ -123,7 +124,7 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+@@ -124,7 +125,7 @@ export function useExplainGate(): [() => void, React.ReactElement] {
    const provider = providers.find((p) => p.name === settings.provider) ?? providers.find((p) => p.configured) ?? null;
    const modelID = settings.model || provider?.default || "";
    const model = provider?.models?.find((m) => m.id === modelID);
@@ -61,7 +61,7 @@ index 754c9428..6c484ab4 100644
    const ask = () => {
      setVs(first);
      setOpen(true);
-@@ -132,8 +133,8 @@ export function useExplainGate(): [() => void, React.ReactElement] {
+@@ -133,8 +134,8 @@ export function useExplainGate(): [() => void, React.ReactElement] {
      <Modal opened={open} onClose={() => setOpen(false)} title="Explain the best play?" size="md" centered>
        <Stack gap="sm">
          <Text size="sm">
@@ -72,7 +72,7 @@ index 754c9428..6c484ab4 100644
          </Text>
          <Select
            label="Compare the best play with"
-@@ -263,13 +264,13 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -264,13 +265,13 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
          </Text>
          <Select
            label="Provider"
@@ -88,7 +88,7 @@ index 754c9428..6c484ab4 100644
            <Stack gap={4}>
              <Text size="sm" fw={500}>
                API key
-@@ -280,7 +281,7 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -281,7 +282,7 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
                    Saved
                  </Badge>
                  <Text size="xs" c="dimmed">
@@ -97,7 +97,7 @@ index 754c9428..6c484ab4 100644
                  </Text>
                  <Button size="compact-xs" variant="subtle" onClick={() => setChangingKey(true)}>
                    Change
-@@ -291,7 +292,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -292,7 +293,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
                  <PasswordInput
                    style={{ flex: 1 }}
                    placeholder={`Your ${provider.label} API key`}
@@ -110,7 +110,7 @@ index 754c9428..6c484ab4 100644
                    // Under the box, so that Save key lines up with it.
                    inputWrapperOrder={["label", "input", "description", "error"]}
                    value={key}
-@@ -305,6 +310,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
+@@ -306,6 +311,11 @@ export function ExplainSettingsModal({ opened, onClose }: { opened: boolean; onC
              )}
            </Stack>
          )}
@@ -123,22 +123,21 @@ index 754c9428..6c484ab4 100644
            <Text size="xs" c="dimmed">
              Runs on this computer, free: llama-server at the llamacpp-base-url in Macondo's config.yaml.
 diff --git a/gui/frontend/src/panels/Moves.tsx b/gui/frontend/src/panels/Moves.tsx
-index 4d132dcc..af1d3c54 100644
+index 59ad3c91..5d784a96 100644
 --- a/gui/frontend/src/panels/Moves.tsx
 +++ b/gui/frontend/src/panels/Moves.tsx
-@@ -124,6 +124,11 @@ export function Moves() {
+@@ -150,6 +150,10 @@ export function Moves() {
    // come).
-   const explainOK = !isWeb && pos.playing && pos.inBag >= 2;
+   const explainOK = solves && !isWeb && pos.playing && pos.inBag >= 2 && may("explain");
    const explainHere = explain && explain.line === game.line && explain.turn === turn ? explain : null;
 +  // This site's browser build explains too: the site's model, or the user's
-+  // own key's; not OMGNums' (upstream's own build skips it too; a release
-+  // before OMGNums has no variant).
-+  const variant = (game as { variant?: string }).variant;
-+  const explainWeb = isWeb && variant !== "omgnums" && pos.playing && pos.inBag >= 2;
++  // own key's, where upstream's would (not OMGNums', and as the game's owner
++  // allows).
++  const explainWeb = isWeb && solves && pos.playing && pos.inBag >= 2 && may("explain");
    // Asking a model costs money: confirmed first.
    const [askExplain, explainGate] = useExplainGate();
    const explainButton = (
-@@ -257,7 +262,7 @@ export function Moves() {
+@@ -319,7 +323,7 @@ export function Moves() {
                </Button>
              </Tooltip>
            )}
@@ -147,12 +146,12 @@ index 4d132dcc..af1d3c54 100644
          </Group>
          <Box {...guide("search-settings")} style={{ flexShrink: 0 }}>
            {!endgame ? (
-@@ -271,7 +276,7 @@ export function Moves() {
-                 {pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
-                 <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>
-                 {pegOK && !pegPromoted && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
--                {!isWeb && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
-+                <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>
+@@ -333,7 +337,7 @@ export function Moves() {
+                 {pegPromoted && may("peg") && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+                 {may("sim") && <Menu.Item onClick={() => setSettings("sim")}>Simulation settings</Menu.Item>}
+                 {pegOK && !pegPromoted && may("peg") && <Menu.Item onClick={() => setSettings("peg")}>Pre-endgame settings</Menu.Item>}
+-                {!isWeb && may("explain") && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
++                {may("explain") && <Menu.Item onClick={() => setSettings("explain")}>Explanation settings</Menu.Item>}
                </Menu.Dropdown>
              </Menu>
            ) : (
